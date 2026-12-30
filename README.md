@@ -10,7 +10,8 @@ Trainingstagebuch fürs Fitnessstudio und für zuhause, als eigene Seite in der 
 - Scheibenrechner, Verlauf mit Kalender, Rekorde, Statistik und Körpermaße
 - Import aus Gym Day: Trainings, eigene Pläne, eigene Übungen und Notizen aus der ZIP-Sicherung, oder Trainings aus dem CSV-Export
 - Sicherung als Datei und Export als CSV
-- Jeder Benutzer von Home Assistant hat sein eigenes Tagebuch
+- Jeder Benutzer von Home Assistant hat sein eigenes Trainingsbuch und sieht nur seines
+- Eine Übungsdatenbank für alle, auch für selbst angelegte Übungen
 
 Benötigt Home Assistant 2026.10 oder neuer.
 
@@ -23,7 +24,11 @@ Benötigt Home Assistant 2026.10 oder neuer.
 
 ## Entitäten
 
-Je Benutzer entstehen nach dem ersten Eintrag: Letztes Training, Nächstes Training, Trainings diese Woche, Bewegtes Gewicht diese Woche und Training läuft. Das Körpergewicht ist zunächst deaktiviert, weil Sensoren für alle Benutzer von Home Assistant sichtbar sind.
+Sensoren sind anfangs aus, weil sie für alle Benutzer von Home Assistant sichtbar sind. Jeder kann sie im Trainingsbuch unter Einstellungen für sich einschalten. Dann entstehen: Letztes Training, Nächstes Training, Trainings diese Woche, Bewegtes Gewicht diese Woche und Training läuft. Das Körpergewicht bleibt zunächst deaktiviert.
+
+## Mehrere Benutzer
+
+Benutzer legst du in Home Assistant unter **Einstellungen → Personen** an, mit eigener Anmeldung. Das Trainingsbuch erkennt sie von selbst. Selbst angelegte Übungen stehen allen zur Verfügung, ändern und löschen kann sie nur der Ersteller oder ein Administrator.
 
 Nach jedem Training wird das Ereignis `trainingsbuch_workout_finished` ausgelöst, mit `user_id`, `name`, `minutes`, `sets`, `volume` und `records`.
 

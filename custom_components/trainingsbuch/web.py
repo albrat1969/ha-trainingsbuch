@@ -17,6 +17,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from .const import DOMAIN, MAX_EXPORT, TABLES
 from .log import Log
+from .phones import async_phones
 
 if TYPE_CHECKING:
     from . import TrainingsbuchEntry
@@ -87,7 +88,8 @@ def ws_subscribe(
     def forward(
         user_id: str, table: str, items: dict[str, Any], _before: dict[str, Any]
     ) -> None:
-        if user_id == me:
+        # Fremde Einträge nie weitergeben, nur die gemeinsamen Übungen
+        if user_id == me or table == "custom":
             connection.send_event(msg["id"], {"table": table, "items": items})
 
     connection.subscriptions[msg["id"]] = log.async_listen(forward)
@@ -107,8 +109,19 @@ def ws_write(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Eigene Datensätze speichern oder löschen."""
-    _log(hass).async_write(connection.user.id, msg["table"], msg["items"])
+    _log(hass).async_write(
+        connection.user.id, msg["table"], msg["items"], connection.user.is_admin
+    )
     connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command({vol.Required("type"): "trainingsbuch/phones"})
+@callback
+def ws_phones(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Handys für die Nachricht am Pausenende."""
+    connection.send_result(msg["id"], async_phones(hass, connection.user))
 
 
 @callback
@@ -117,3 +130,4 @@ def async_register(hass: HomeAssistant) -> None:
     hass.http.register_view(TempView)
     websocket_api.async_register_command(hass, ws_subscribe)
     websocket_api.async_register_command(hass, ws_write)
+    websocket_api.async_register_command(hass, ws_phones)

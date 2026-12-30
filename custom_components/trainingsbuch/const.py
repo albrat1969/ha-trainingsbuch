@@ -4,6 +4,7 @@ DOMAIN = "trainingsbuch"
 PANEL_URL = "trainingsbuch"
 EVENT_FINISHED = "trainingsbuch_workout_finished"
 
-TABLES = ("plans", "workouts", "body", "custom", "settings", "active")
+PRIVATE = ("plans", "workouts", "body", "settings", "active")
+TABLES = (*PRIVATE, "custom")
 MAX_RECORD = 256 * 1024
 MAX_EXPORT = 64 * 1024 * 1024

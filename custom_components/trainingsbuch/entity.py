@@ -55,7 +55,7 @@ async def async_per_user(
     add: AddConfigEntryEntitiesCallback,
     build: Callable[[Log, str, str], list[TrainingsbuchEntity]],
 ) -> None:
-    """Entitäten für vorhandene und später dazukommende Benutzer anlegen."""
+    """Entitäten für alle Benutzer anlegen, die Sensoren eingeschaltet haben."""
     log = entry.runtime_data.log
     known: set[str] = set()
 
@@ -66,11 +66,15 @@ async def async_per_user(
 
     @callback
     def changed(user_id: str, *_: Any) -> None:
-        if user_id not in known:
+        if not log.shows_sensors(user_id):
+            known.discard(user_id)
+        elif user_id not in known:
             known.add(user_id)
             entry.async_create_task(hass, create(user_id))
 
     for user_id in list(log.users):
+        if not log.shows_sensors(user_id):
+            continue
         known.add(user_id)
         await create(user_id)
     entry.async_on_unload(log.async_listen(changed))

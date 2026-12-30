@@ -12,6 +12,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
@@ -63,6 +64,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: TrainingsbuchEntry) -> b
     ) -> None:
         if table == "active":
             timer.changed(user_id)
+        if table == "settings" and not log.shows_sensors(user_id):
+            _remove_device(hass, user_id)
         if table != "workouts":
             return
         now = dt_util.utcnow().timestamp()
@@ -85,6 +88,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: TrainingsbuchEntry) -> b
             )
 
     entry.async_on_unload(log.async_listen(changed))
+    for user_id in log.users:
+        if not log.shows_sensors(user_id):
+            _remove_device(hass, user_id)
 
     frontend.async_remove_panel(hass, PANEL_URL, warn_if_unknown=False)
     await panel_custom.async_register_panel(
@@ -100,6 +106,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: TrainingsbuchEntry) -> b
     entry.async_on_unload(lambda: frontend.async_remove_panel(hass, PANEL_URL))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
+
+
+@callback
+def _remove_device(hass: HomeAssistant, user_id: str) -> None:
+    """Gerät und Sensoren eines Benutzers entfernen, falls vorhanden."""
+    registry = dr.async_get(hass)
+    if device := registry.async_get_device(identifiers={(DOMAIN, user_id)}):
+        registry.async_remove_device(device.id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: TrainingsbuchEntry) -> bool:

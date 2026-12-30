@@ -92,9 +92,9 @@ async function gdRead(file) {
 
 let gdIndex;
 function gdMatch(name, sets, meta) {
-  const known = S.settings.gymday?.v === 2 && S.settings.gymday.map[name]; if (known && (BY[known] || S.custom[known])) return { id: known, sure: true };
+  const known = S.settings.gymday?.v === 2 && S.settings.gymday.map[name]; if (known && (BY[known] || S.custom[known] && !S.custom[known].del)) return { id: known, sure: true };
   if (!gdIndex) { gdIndex = { by: {}, all: [] }; const at = {}; for (const x of EX) { at[x.o] = at[x.n] = x.id; for (const n of [x.o, x.n]) if (n) { const k = gdNorm(n); gdIndex.by[k] ??= x.id; gdIndex.all.push([new Set(k.split(' ')), x]); } } gdIndex.alias = {}; for (const p of [...GD_ALIAS.split('|'), ...GD_DE.split('|')]) { const [a, b] = p.split('='); gdIndex.alias[gdNorm(a)] = at[b]; } }
-  const k = gdNorm(name), own = Object.keys(S.custom).find(i => gdNorm(S.custom[i].n) === k); if (own) return { id: own, sure: true };
+  const k = gdNorm(name), own = Object.keys(S.custom).find(i => !S.custom[i].del && gdNorm(S.custom[i].n) === k); if (own) return { id: own, sure: true };
   // Selbst angelegte Übungen behalten Namen und Muskel
   if (meta?.own) return { id: null, sure: true };
   const hit = gdIndex.alias[k] || gdIndex.by[k]; if (hit) return { id: hit, sure: true };

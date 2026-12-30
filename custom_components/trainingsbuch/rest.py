@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
@@ -13,8 +12,8 @@ from homeassistant.util import dt as dt_util
 
 from . import calc
 from .log import Log
+from .phones import async_phones
 
-SERVICE = re.compile(r"mobile_app_[a-z0-9_]+")
 LONGEST = 3600
 
 
@@ -53,9 +52,10 @@ class RestTimer:
             self.log.profile(user_id)["settings"].get("main") or {}
         )
         service = str(settings.get("notify") or "")
-        if not SERVICE.fullmatch(service) or not self.hass.services.has_service(
-            "notify", service
-        ):
+        user = await self.hass.auth.async_get_user(user_id)
+        if user is None or service not in {
+            phone["service"] for phone in async_phones(self.hass, user)
+        }:
             return
         await self.hass.services.async_call(
             "notify",

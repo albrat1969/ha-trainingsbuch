@@ -14,7 +14,9 @@ const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[n
 const cfg = () => ({ rest: 90, goal: 3, sound: true, bar: 20, pos: 0, fav: {}, notify: '', ...S.settings.main });
 const setCfg = o => store.put('settings', 'main', { ...cfg(), ...o });
 const info = id => BY[id] || S.custom[id] && { id, own: true, l: 1, s: [], g: '', ...S.custom[id] } || { id, n: 'Gelöschte Übung', q: 'ot', m: [], s: [], t: 'w', g: '' };
-const all = () => [...Object.keys(S.custom).map(info), ...EX];
+const all = () => [...Object.keys(S.custom).filter(k => !S.custom[k].del).map(info), ...EX];
+// Eigene Übungen sind für alle da, ändern darf sie nur der Ersteller oder ein Administrator
+const mayEdit = x => x.own && !x.del && (!host?.hass || !x.by || x.by === host.hass.user.id || host.hass.user.is_admin);
 const noteOf = id => S.settings.notes?.[id] ?? S.custom[id]?.note ?? '';
 const act = () => S.active.main;
 const plan = () => S.plans[cfg().plan];
@@ -153,7 +155,7 @@ function openEx(id) {
     const unit = { w: 'kg', c: 'km', r: 'Wiederholungen' }[x.t] || 'Sekunden', best = [r.kg && [nf(r.kg) + ' kg', 'Höchstes Gewicht'], r.e1 && x.t === 'w' && [nf(r.e1, 1) + ' kg', 'Geschätztes Maximum'], r.reps && [r.reps, 'Meiste Wiederholungen'], r.sec && [mmss(r.sec), 'Längste Zeit'], r.km && [nf(r.km) + ' km', 'Weiteste Strecke']].filter(Boolean).slice(0, 3);
     return `${x.i != null ? `<div class="pic go" role="img" aria-label="Start- und Endposition" style="background-image:url(img/b${x.i / 20 | 0}.webp);background-position-y:${(x.i % 20) / 19 * 100}%"></div>` : ''}
     <div class="tags">${x.m.map(m => `<span class="m">${MUSCLE[m]}</span>`).join('')}${x.s.map(m => `<span>${MUSCLE[m]}</span>`).join('')}<span>${GEAR[x.q]}</span></div>
-    <div class="two"><button class="btn${fav ? ' on' : ''}" data-a="star" data-id="${esc(id)}">${ic('star')}Favorit</button>${x.own ? `<button class="btn" data-a="editex" data-id="${esc(id)}">Bearbeiten</button>` : act() && !act().edit && !ui.pick ? `<button class="btn" data-a="addlive" data-id="${esc(id)}">Zum Training</button>` : ''}</div>
+    <div class="two"><button class="btn${fav ? ' on' : ''}" data-a="star" data-id="${esc(id)}">${ic('star')}Favorit</button>${mayEdit(x) ? `<button class="btn" data-a="editex" data-id="${esc(id)}">Bearbeiten</button>` : act() && !act().edit && !ui.pick ? `<button class="btn" data-a="addlive" data-id="${esc(id)}">Zum Training</button>` : ''}</div>
     ${hist.length ? `<h2>Deine Werte</h2><div class="kpi">${best.map(([v, t]) => `<div><b>${v}</b><small>${t}</small></div>`).join('')}</div><h3 style="margin:18px 0 6px">${x.t === 'w' ? 'Geschätztes Maximum' : 'Bester Satz'} in ${unit}</h3>${lineChart(pts, unit)}<h2>Letzte Einheiten</h2><ul class="list">${hist.slice(0, 10).map(w => `<li><button class="row" data-a="workout" data-id="${esc(w.id)}"><span><strong>${dt(w.start)}</strong><small>${w.items.filter(i => i.ex === id).flatMap(work).map(s => esc(setText(x.t, s))).join(' · ')}</small></span></button></li>`).join('')}</ul>` : ''}
     <label>Notiz, zum Beispiel Sitzhöhe<textarea id="xnote" data-c="xnote" data-id="${esc(id)}" maxlength="1000" style="min-height:52px">${esc(noteOf(id))}</textarea></label>${g ? `<h2>So geht’s</h2><dl class="g"><dt>Ausgangsposition</dt><dd>${esc(g[0])}</dd><dt>Ausführung</dt><dd>${esc(g[1])}</dd><dt>Darauf achten</dt><dd>${esc(g[2])}</dd></dl>` : ''}
     ${x.o ? `<details data-en="${esc(id)}"><summary>Genaue Schritte (Englisch): ${esc(x.o)}</summary><ol lang="en"></ol></details>` : ''}`;
@@ -161,7 +163,7 @@ function openEx(id) {
 }
 function openCustom(id) {
   const x = id ? info(id) : { n: ui.q, q: 'ma', m: ['ch'], t: 'w' }, opt = (o, v) => Object.entries(o).map(([k, n]) => `<option value="${k}"${k === v ? ' selected' : ''}>${n}</option>`).join('');
-  sheet(id ? 'Übung bearbeiten' : 'Eigene Übung', `<form id="cform" data-id="${esc(id || '')}"><label>Name<input id="c-n" name="n" required maxlength="80" value="${esc(x.n)}"></label><label>Hauptmuskel<select id="c-m" name="m">${opt(MUSCLE, x.m[0])}</select></label><label>Gerät<select id="c-q" name="q">${opt(GEAR, x.q)}</select></label><label>Was wird eingetragen?<select id="c-t" name="t">${opt(KIND, x.t)}</select></label><button class="big">Speichern</button></form>${id ? `<button class="btn bad" style="margin-top:14px" data-a="delex" data-id="${esc(id)}">Übung löschen</button>` : ''}`);
+  sheet(id ? 'Übung bearbeiten' : 'Eigene Übung', `<form id="cform" data-id="${esc(id || '')}"><label>Name<input id="c-n" name="n" required maxlength="80" value="${esc(x.n)}"></label><label>Hauptmuskel<select id="c-m" name="m">${opt(MUSCLE, x.m[0])}</select></label><label>Gerät<select id="c-q" name="q">${opt(GEAR, x.q)}</select></label><label>Was wird eingetragen?<select id="c-t" name="t">${opt(KIND, x.t)}</select></label><button class="big">Speichern</button></form>${id || !host?.hass ? '' : '<p style="margin-top:10px"><small>Alle Benutzer können diese Übung verwenden.</small></p>'}${id ? `<button class="btn bad" style="margin-top:14px" data-a="delex" data-id="${esc(id)}">Übung löschen</button>` : ''}`);
 }
 
 // ---------- Laufendes Training ----------
@@ -268,11 +270,13 @@ function openBody(id) { const b = S.body[id] || { date: ymd() }; sheet('Körperm
 
 // ---------- Einstellungen, Sicherung ----------
 function settings() {
-  sheet('Einstellungen', () => { const c = cfg(), ph = host?.hass ? Object.keys(host.hass.services?.notify || {}).filter(s => s.startsWith('mobile_app_')).sort() : [], demo = Object.keys(S.workouts).some(k => k.startsWith('demo'));
+  if (host?.hass) host.hass.callWS({ type: 'trainingsbuch/phones' }).then(p => { ui.phones = p; if (stack.at(-1)?.id === 'settings' && !typing()) drawSheet(); }).catch(fail);
+  sheet('Einstellungen', () => { const c = cfg(), ph = ui.phones || [], demo = Object.keys(S.workouts).some(k => k.startsWith('demo'));
     return `<div class="two"><label>Trainings pro Woche<input id="o-goal" data-c="cfg" data-f="goal" inputmode="numeric" value="${c.goal}"></label><label>Pause in Sekunden<input id="o-rest" data-c="cfg" data-f="rest" inputmode="numeric" value="${c.rest}"></label><label>Gewicht der Stange in kg<input id="o-bar" data-c="cfg" data-f="bar" inputmode="decimal" value="${nf(c.bar)}"></label></div><label class="sw">Ton und Vibration am Pausenende<input id="o-sound" type="checkbox" data-c="cfg" data-f="sound"${c.sound ? ' checked' : ''}></label>
-    ${host?.hass ? `<label>Handy am Pausenende benachrichtigen<select id="o-notify" data-c="cfg" data-f="notify"><option value="">Nicht benachrichtigen</option>${ph.map(s => `<option value="${esc(s)}"${c.notify === s ? ' selected' : ''}>${esc(s.slice(11).replace(/_/g, ' '))}</option>`).join('')}</select></label><p><small>So merkst du das Pausenende auch bei ausgeschaltetem Bildschirm.</small></p>` : '<p><small>In Home Assistant kommt hier die Benachrichtigung am Handy dazu, damit du das Pausenende auch bei ausgeschaltetem Bildschirm merkst.</small></p>'}
+    ${host?.hass ? `<label>Handy am Pausenende benachrichtigen<select id="o-notify" data-c="cfg" data-f="notify"><option value="">Nicht benachrichtigen</option>${ph.map(p => `<option value="${esc(p.service)}"${c.notify === p.service ? ' selected' : ''}>${esc(p.name)}${p.own ? '' : ' (anderer Benutzer)'}</option>`).join('')}</select></label><p><small>So merkst du das Pausenende auch bei ausgeschaltetem Bildschirm. Zur Auswahl stehen Handys, auf denen du in der Home-Assistant-App angemeldet bist.</small></p><label class="sw">Sensoren in Home Assistant anlegen<input id="o-sensors" type="checkbox" data-c="cfg" data-f="sensors"${c.sensors ? ' checked' : ''}></label><p><small>Zum Beispiel „Letztes Training“ und „Training läuft“, etwa für Automationen. Achtung: Sensoren können alle Benutzer von Home Assistant sehen. Dein Trainingsbuch selbst siehst nur du.</small></p>` : '<p><small>In Home Assistant kommt hier die Benachrichtigung am Handy dazu, damit du das Pausenende auch bei ausgeschaltetem Bildschirm merkst.</small></p>'}
     <h2>Daten</h2><p>${store.mode !== 'local' && Object.keys(store.pending).length ? 'Einige Änderungen sind noch nicht übertragen. ' : ''}${{ ha: 'Alles liegt in deinem Home Assistant.', db: 'Alles liegt privat in diesem Test-Artefakt.', local: 'Alles liegt nur in diesem Browser.' }[store.mode]}</p><div class="two" style="margin-top:12px"><button class="btn" data-a="export" data-v="json">Sicherung</button><button class="btn" data-a="export" data-v="csv">CSV-Tabelle</button><button class="btn" data-a="import">Sicherung einlesen</button><button class="btn" data-a="gymday">Aus Gym Day holen</button>${demo ? '<button class="btn bad" data-a="undemo">Beispieldaten entfernen</button>' : store.mode === 'ha' ? '' : '<button class="btn" data-a="demo">Beispieldaten laden</button>'}</div><input id="file" type="file" accept=".json,application/json" data-c="file" hidden>
     <h2>Quellen</h2><p><small>${EX.length.toLocaleString('de-AT')} Übungen. Bilder und englische Schritte aus free-exercise-db (gemeinfrei). Schrift Saira (SIL Open Font License).</small></p>`; });
+  stack.at(-1).id = 'settings';
 }
 function csv() {
   const q = s => { s = String(s ?? ''); if (/^[=+@-]/.test(s)) s = "'" + s; return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }, rows = [['Datum', 'Training', 'Übung', 'Satz', 'Art', 'kg', 'Wiederholungen', 'Sekunden', 'Minuten', 'km']];
@@ -294,7 +298,7 @@ async function importData(file) {
   if (!['trainingsbuch', 'ironlog'].includes(o?.app) || typeof o.data !== 'object') return toast('Das ist keine Sicherung aus dem Trainingsbuch.');
   const okW = w => w && Array.isArray(w.items) && Number.isFinite(w.start) && w.items.every(i => i && Array.isArray(i.sets)), okP = p => p && Array.isArray(p.days) && p.days.every(d => d && Array.isArray(d.items)); let n = 0;
   if (!await ask('Sicherung einlesen? Gleiche Einträge werden überschrieben, andere bleiben.', 'Einlesen')) return;
-  for (const t of TABLES) if (t !== 'active') for (const [k, v] of Object.entries(o.data[t] || {})) if (/^[\w.:~@+-]{1,120}$/.test(k) && v && typeof v === 'object' && (t !== 'workouts' || okW(v)) && (t !== 'plans' || okP(v)) && (t !== 'custom' || Array.isArray(v.m) && FIELDS[v.t])) { store.put(t, k, v); n++; }
+  for (const t of TABLES) if (t !== 'active') for (const [k, v] of Object.entries(o.data[t] || {})) if (/^[\w.:~@+-]{1,120}$/.test(k) && v && typeof v === 'object' && (t !== 'workouts' || okW(v)) && (t !== 'plans' || okP(v)) && (t !== 'custom' || Array.isArray(v.m) && FIELDS[v.t] && !S.custom[k])) { store.put(t, k, v); n++; }
   redraw(); toast(`${n} Einträge eingelesen`);
 }
 function demo() {
@@ -328,7 +332,7 @@ const A = {
   edititem: d => openItem(d.id, +d.d, +d.k), itemup: d => { stack.pop(); savePlan(d.id, p => swap(p.days[+d.d].items, +d.k, d.k - 1)); drawSheetBack(); }, itemdown: d => { stack.pop(); savePlan(d.id, p => swap(p.days[+d.d].items, +d.k, +d.k + 1)); drawSheetBack(); },
   delitem: d => { stack.pop(); savePlan(d.id, p => p.days[+d.d].items.splice(+d.k, 1)); drawSheetBack(); }, swapitem: d => pick(([ex]) => savePlan(d.id, p => { const i = p.days[+d.d].items[+d.k]; if (info(i.ex).t !== info(ex).t) i.r = ''; i.ex = ex; }), true),
   ex: d => openEx(d.id), star: d => { const f = { ...cfg().fav }; if (f[d.id]) delete f[d.id]; else f[d.id] = 1; setCfg({ fav: f }); drawSheet(); if (!live) relist(); }, newex: () => openCustom(), editex: d => openCustom(d.id),
-  delex: async d => { if (!await ask('Diese Übung löschen? In alten Trainings steht dann „Gelöschte Übung“.', 'Löschen')) return; store.put('custom', d.id, null); closeAll(); paint(); },
+  delex: async d => { if (!await ask('Diese Übung löschen? Sie verschwindet aus der Liste, alte Trainings behalten sie.', 'Löschen')) return; store.put('custom', d.id, { ...S.custom[d.id], del: true }); closeAll(); paint(); },
   fav: () => { ui.fav = !ui.fav; ui.max = 60; refilter(); }, group: d => { ui.g = ui.g === d.v ? '' : d.v; ui.max = 60; refilter(); }, gear: d => { ui.gear = ui.gear === d.v ? '' : d.v; ui.max = 60; refilter(); }, more: () => { ui.max += 60; relist(); },
   pick: d => { const p = ui.pick; if (p.single) { ui.pick = null; stack.pop(); p.done([d.id]); return drawSheetBack(); } p.sel = p.sel.includes(d.id) ? p.sel.filter(x => x !== d.id) : [...p.sel, d.id]; drawSheet(); },
   picked: () => { const p = ui.pick; ui.pick = null; stack.pop(); p.done(p.sel); drawSheetBack(); },
@@ -391,7 +395,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target, v = Object.fromEntries(new FormData(f)), id = f.dataset.id;
-  if (f.id === 'cform') { const k = id || uid('c'); store.put('custom', k, { n: v.n.trim() || 'Übung', m: [v.m], q: v.q, t: v.t, ...(S.custom[k]?.note && { note: S.custom[k].note }) }); if (id) stack.pop(); stack.pop(); if (ui.pick && !id) { if (ui.pick.single) return A.pick({ id: k }); ui.pick.sel.push(k); } paint(); drawSheetBack(); toast('Übung gespeichert'); }
+  if (f.id === 'cform') { const k = id || uid('c'); store.put('custom', k, { n: v.n.trim() || 'Übung', m: [v.m], q: v.q, t: v.t, ...(S.custom[k]?.by && { by: S.custom[k].by }), ...(S.custom[k]?.note && { note: S.custom[k].note }) }); if (id) stack.pop(); stack.pop(); if (ui.pick && !id) { if (ui.pick.single) return A.pick({ id: k }); ui.pick.sel.push(k); } paint(); drawSheetBack(); toast('Übung gespeichert'); }
   if (f.id === 'pform') { stack.pop(); savePlan(id, p => { p.name = v.n.trim() || p.name; }); drawSheetBack(); }
   if (f.id === 'bform') { const b = { date: v.date }; for (const k in BODY) if (num(v[k])) b[k] = num(v[k]); if (Object.keys(b).length < 2) return toast('Trag mindestens einen Wert ein.'); const k = Object.keys(S.body).find(k => S.body[k].date === v.date && k !== id); if (k) Object.assign(b, { ...S.body[k], ...b }); if (id && id !== (k || id)) store.put('body', id, null); store.put('body', k || id || v.date, b); closeAll(); paint(); }
   if (f.id === 'lform') { const s = +new Date(`${v.d}T${v.t}`), id = uid('w'); store.put('active', 'main', { name: v.n.trim() || 'Training', start: s, end: s + Math.min(num(v.m) || 60, 1440) * 6e4, items: [], edit: id }); live = true; closeAll(); paint(); }
