@@ -3,7 +3,7 @@
 Trainingstagebuch fürs Fitnessstudio und für zuhause, als eigene Seite in der Seitenleiste von Home Assistant.
 
 - 1.015 Übungen auf Deutsch, 873 davon mit Bildern, filterbar nach Muskel und Gerät
-- 27 fertige Trainingspläne mit 53 Trainingstagen, eigene Pläne und eigene Übungen
+- 27 fertige Trainingspläne mit 53 Trainingstagen, eigene Pläne und eigene Übungen, Trainingstage lassen sich zwischen Plänen verschieben
 - Sätze mit Gewicht, Wiederholungen, Zeit oder Strecke abhaken, dazu Aufwärmsätze, Dropsätze und Supersätze
 - Werte vom letzten Mal in jedem Satz und ein Vorschlag, wann mehr Gewicht dran ist
 - Pausentimer, auf Wunsch mit Benachrichtigung am Handy

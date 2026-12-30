@@ -109,7 +109,7 @@ async function openGymDay(file) {
   const seen = {}, by = {}; let old = 0; const all = r.list, allPlans = r.plans || []; r.list.sort((a, b) => a.start - b.start);
   // Gleiche Kennung aus CSV und Sicherung: Tag, Name und laufende Nummer
   r.list = r.list.filter(w => { const k = ymd(w.start) + '|' + w.name, n = seen[k] = (seen[k] || 0) + 1; let h = 5381n; for (const c of k + '|' + n) h = (h * 33n ^ BigInt(c.codePointAt(0))) & 0xffffffffffffn; w.id = `gd${ymd(w.start).replace(/-/g, '')}-${h.toString(36)}`; if (S.workouts[w.id]?.v >= 2 || S.workouts[w.id] && !r.meta) { old++; return false; } return true; });
-  r.plans = (r.plans || []).filter(p => !S.plans[p.id]);
+  r.plans = S.settings.gymday?.v === 2 ? [] : (r.plans || []).filter(p => !S.plans[p.id]); // nur beim ersten Mal, sonst kämen gelöschte Pläne zurück
   // Ohne Angaben zu den Übungen (CSV) geht nur das Zuordnen
   if (!r.meta && !r.list.length) return toast('Das ist schon alles im Trainingsbuch.');
   for (const w of all) for (const s of w.sets) (by[s.ex] ??= []).push(s);
