@@ -88,12 +88,12 @@ function viewHome() {
   const ws = weeks(1)[0].ws, n = streak(c.goal), days = new Set(ws.map(w => ymd(w.start)));
   let kg = 100, label = '';
   if (day) for (const i of day.items) { const x = info(i.ex), l = x.q === 'bb' && x.t === 'w' && lastItem(i.ex); if (l) { const s = work(l).reduce((a, b) => (b.kg || 0) > (a.kg || 0) ? b : a, {}); if (s.kg > c.bar) { kg = s.kg; label = `Letztes Mal ${x.n}: ${nf(kg)} kg`; break; } } }
-  const hero = day ? `<small>${p.days.length > 1 ? `${esc(p.name)}, Tag ${d + 1} von ${p.days.length}` : p.name === day.name ? 'Dein aktiver Plan' : esc(p.name)}</small><h1>${esc(day.name)}</h1>${barbell(kg, label)}<button class="big" data-a="start" data-d="${d}">Training starten</button>`
+  const hero = day ? `<small>${p.days.length > 1 ? `${esc(p.name)}, Tag ${d + 1} von ${p.days.length}` : p.name === day.name ? 'Dein aktiver Plan' : esc(p.name)}</small><h1>${esc(day.name)}</h1>${barbell(kg)}${label ? `<small class="cap">${esc(label)}</small>` : ''}<button class="big" data-a="choose">Training starten</button>`
     : `<h1>Such dir einen Plan aus</h1><p>Danach siehst du hier, was als Nächstes dran ist.</p>${barbell(100)}<button class="big" data-a="templates">${TPL.length} Pläne ansehen</button>`;
   return `<section class="hero"><div class="in">${hero}</div></section><div class="in">
   <div class="hd" style="margin-top:0"><h2>Diese Woche</h2><small>${ws.length} von ${c.goal}${n > 1 ? ` · ${n} Wochen in Folge` : ''}</small></div>
   <div class="week">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((t, i) => { const x = new Date(m); x.setDate(x.getDate() + i); return `<div class="${days.has(ymd(x)) ? 'on' : ''}${ymd(x) === ymd() ? ' now' : ''}"><small>${t}</small>${x.getDate()}</div>`; }).join('')}</div>
-  <div class="two" style="margin-top:16px"><button class="btn" data-a="empty">Freies Training</button><button class="btn" data-a="${day ? 'pickday' : 'newplan'}">${day ? 'Anderes Training' : 'Eigener Plan'}</button></div>
+  <div class="two" style="margin-top:16px"><button class="btn" data-a="empty">Freies Training</button><button class="btn" data-a="${day ? 'late' : 'newplan'}">${day ? 'Training nachtragen' : 'Eigener Plan'}</button></div>
   ${day ? `<h2>Das ist dran</h2>${dayList(day.items)}` : ''}
   ${!Object.keys(S.workouts).length && store.mode !== 'ha' ? `<h2>Nur ausprobieren?</h2><p>Beispieldaten füllen Verlauf und Statistik mit zwölf erfundenen Trainingswochen. Du kannst sie in den Einstellungen wieder entfernen.</p><button class="btn" style="margin-top:10px" data-a="demo">Beispieldaten laden</button>` : ''}
   ${Object.keys(S.workouts).some(k => k.startsWith('demo')) ? '<p style="margin-top:20px"><small>Verlauf enthält Beispieldaten.</small></p>' : ''}</div>`;
@@ -371,7 +371,15 @@ const startDay = (id, d) => { const p = S.plans[id]; return begin(p.days[d].name
 const A = {
   tab: d => go(d.v), menu: () => host.toggleMenu(), settings, back, resume: () => { live = true; paint(); keepAwake(); }, leave: () => { live = false; paint(); },
   start: d => startDay(cfg().plan, +d.d), startplan: d => startDay(d.id, +d.d), empty: () => begin('Freies Training', []), templates: () => { ui.mine = false; go('plans'); },
-  pickday: () => { const c = cfg().plan, list = Object.entries(S.plans).sort((a, b) => (b[0] === c) - (a[0] === c) || a[1].name.localeCompare(b[1].name, 'de')); sheet('Was trainierst du?', list.filter(([, p]) => p.days.length).map(([k, p]) => `${p.days.length === 1 && p.days[0].name === p.name ? '<div style="height:20px"></div>' : `<h2>${esc(p.name)}</h2>`}<ul class="list">${p.days.map((x, i) => `<li><button class="row" data-a="startplan" data-id="${esc(k)}" data-d="${i}"><span><strong>${esc(x.name)}</strong><small>${x.items.length} ${x.items.length === 1 ? 'Übung' : 'Übungen'}</small></span></button></li>`).join('')}</ul>`).join('')); },
+  // Auswahl vor dem Start: das Nächste zuerst, danach alle Tage aus allen Plänen
+  choose: () => {
+    const c = cfg().plan, d = nextDay(), all = Object.values(S.plans).reduce((n, p) => n + p.days.length, 0); if (all === 1) return startDay(c, d);
+    const last = {}; for (const w of sorted()) last[w.name] ??= w.start;
+    const row = (k, i, main) => { const x = S.plans[k].days[i]; return `<li><button class="row${main ? ' next' : ''}" data-a="startplan" data-id="${esc(k)}" data-d="${i}"><span><strong>${esc(x.name)}</strong><small>${main && S.plans[k].name !== x.name ? esc(S.plans[k].name) + ' · ' : ''}${x.items.length} ${x.items.length === 1 ? 'Übung' : 'Übungen'}${last[x.name] ? ` · zuletzt ${dt(last[x.name], { day: 'numeric', month: 'short' })}` : ''}</small></span></button></li>`; };
+    const list = Object.entries(S.plans).filter(([, p]) => p.days.length).sort((a, b) => (b[0] === c) - (a[0] === c) || a[1].name.localeCompare(b[1].name, 'de'));
+    const single = list.filter(([, p]) => p.days.length === 1 && p.days[0].name === p.name), more = list.filter(e => !single.includes(e));
+    sheet('Was trainierst du?', `${plan() ? `<h2>Als Nächstes dran</h2><ul class="list">${row(c, d, true)}</ul>` : ''}${single.some(([k]) => k !== c) ? `<h2>Deine Pläne</h2><ul class="list">${single.filter(([k]) => k !== c).map(([k]) => row(k, 0)).join('')}</ul>` : ''}${more.map(([k, p]) => `<h2>${esc(p.name)}</h2><ul class="list">${p.days.map((x, i) => row(k, i)).join('')}</ul>`).join('')}<button class="btn" style="width:100%;margin-top:24px" data-a="empty">Freies Training ohne Plan</button>`);
+  },
   mine: d => { ui.mine = !!d.v; paint(); }, place: d => { ui.place = d.v; paint(); }, tpl: d => openTpl(d.id), plan: d => openPlan(d.id),
   take: d => { const t = TPL.find(t => t.id === d.id), id = uid('p'); store.put('plans', id, { name: t.name, at: Date.now(), days: clone(t.days) }); setCfg({ plan: id, pos: 0, ...(t.week > 1 && { goal: t.week }) }); closeAll(); ui.mine = true; go('home'); toast('Plan übernommen und aktiv'); },
   newplan: () => { const id = uid('p'); store.put('plans', id, { name: 'Mein Plan', at: Date.now(), days: [{ name: 'Tag 1', items: [] }] }); if (!plan()) setCfg({ plan: id, pos: 0 }); ui.mine = true; go('plans'); openPlan(id); openDay(id, 0); },
