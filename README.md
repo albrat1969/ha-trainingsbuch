@@ -8,7 +8,7 @@ Trainingstagebuch fürs Fitnessstudio und für zuhause, als eigene Seite in der 
 - Werte vom letzten Mal in jedem Satz und ein Vorschlag, wann mehr Gewicht dran ist
 - Pausentimer, auf Wunsch mit Benachrichtigung am Handy
 - Scheibenrechner, Verlauf mit Kalender, Rekorde, Statistik und Körpermaße
-- Import aus Gym Day: Trainings, eigene Pläne, eigene Übungen und Notizen aus der ZIP-Sicherung, oder Trainings aus dem CSV-Export
+- Import aus Gym Day: Trainings, eigene Pläne, Übungen samt Fotos und Notizen aus der ZIP-Sicherung, oder Trainings aus dem CSV-Export
 - Sicherung als Datei und Export als CSV
 - Jeder Benutzer von Home Assistant hat sein eigenes Trainingsbuch und sieht nur seines
 - Eine Übungsdatenbank für alle, auch für selbst angelegte Übungen mit eigenem Foto (Kamera oder Galerie)

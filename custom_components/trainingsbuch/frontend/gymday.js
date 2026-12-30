@@ -61,7 +61,7 @@ function gdFromBackup(o, more = {}) {
   const notes = {}; for (const x of arr(more.ExerciseNotes)) { const t = String(x?.notes || '').trim(), e = x?.exercise?.name?.trim(); if (t && e && t !== e) notes[e] = t.slice(0, 1000); }
   return { list, bad, open, meta, plans, notes, goal: n(pref.weeklyGoal), rest: n(pref.defaultRestTime) };
 }
-const gdMeta = x => { const m = (Array.isArray(x.primaryMuscleGroups) ? x.primaryMuscleGroups : []).map(g => g.name); return { own: !!x.custom, m: [...new Set(m.map(g => GD_MUSCLE[g]).filter(Boolean))], t: m.includes('Cardio') || x.category === 'distance_and_time' ? 'c' : { time: 't', weight_and_time: 'h', reps: 'r' }[x.category] || 'w' }; };
+const gdMeta = x => { const m = (Array.isArray(x.primaryMuscleGroups) ? x.primaryMuscleGroups : []).map(g => g.name); const eq = String(x.equipment || ''); return { own: !!x.custom, img: typeof x.standardResolutionUrl === 'string' ? x.standardResolutionUrl : '', s: [...new Set((Array.isArray(x.secondaryMuscleGroups) ? x.secondaryMuscleGroups : []).map(g => GD_MUSCLE[g?.name]).filter(Boolean))], q: /cable/i.test(eq) ? 'ca' : /machine/i.test(eq) ? 'ma' : /dumbbell/i.test(eq) ? 'db' : /kettlebell/i.test(eq) ? 'ke' : /barbell/i.test(eq) ? 'bb' : /band/i.test(eq) ? 'ba' : '', m: [...new Set(m.map(g => GD_MUSCLE[g]).filter(Boolean))], t: m.includes('Cardio') || x.category === 'distance_and_time' ? 'c' : { time: 't', weight_and_time: 'h', reps: 'r' }[x.category] || 'w' }; };
 // Eine Datei aus einem ZIP holen, ohne Zusatzbibliothek
 async function gdUnzip(buf, want) {
   const v = new DataView(buf), dec = new TextDecoder(); let e = buf.byteLength - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
@@ -106,38 +106,80 @@ const gdKind = sets => sets.some(s => s.km) ? 'c' : sets.every(s => !s.reps) && 
 
 async function openGymDay(file) {
   const r = await gdRead(file); if (!r.list.length) throw new Error('In der Datei sind keine Trainings.');
-  const seen = {}, by = {}; let old = 0; r.list.sort((a, b) => a.start - b.start);
+  const seen = {}, by = {}; let old = 0; const all = r.list, allPlans = r.plans || []; r.list.sort((a, b) => a.start - b.start);
   // Gleiche Kennung aus CSV und Sicherung: Tag, Name und laufende Nummer
   r.list = r.list.filter(w => { const k = ymd(w.start) + '|' + w.name, n = seen[k] = (seen[k] || 0) + 1; let h = 5381n; for (const c of k + '|' + n) h = (h * 33n ^ BigInt(c.codePointAt(0))) & 0xffffffffffffn; w.id = `gd${ymd(w.start).replace(/-/g, '')}-${h.toString(36)}`; if (S.workouts[w.id]?.v >= 2 || S.workouts[w.id] && !r.meta) { old++; return false; } return true; });
   r.plans = (r.plans || []).filter(p => !S.plans[p.id]);
-  if (!r.list.length && !r.plans.length) return toast('Das ist schon alles im Trainingsbuch.');
-  for (const w of r.list) for (const s of w.sets) (by[s.ex] ??= []).push(s);
-  for (const p of r.plans) for (const d of p.days) for (const i of d.items) by[i.ex] ??= [];
+  // Ohne Angaben zu den Übungen (CSV) geht nur das Zuordnen
+  if (!r.meta && !r.list.length) return toast('Das ist schon alles im Trainingsbuch.');
+  for (const w of all) for (const s of w.sets) (by[s.ex] ??= []).push(s);
+  for (const p of allPlans) for (const d of p.days) for (const i of d.items) by[i.ex] ??= [];
   const map = Object.entries(by).map(([name, sets]) => ({ name, sets, meta: r.meta?.[name], ...gdMatch(name, sets, r.meta?.[name]) })).sort((a, b) => a.sure - b.sure || b.sets.length - a.sets.length);
-  ui.gd = { ...r, old, map };
+  ui.gd = { ...r, old, map, fresh: r.list, all, own: !!r.meta };
+  if (ui.gd.own) ui.gd.list = all;
   sheet('Aus Gym Day übernehmen', () => {
-    const g = ui.gd, row = (m, i) => { const x = m.id && info(m.id), odd = x && 'thc'.includes(x.t) && m.sets.some(s => s.reps && !s.sec && !s.km); return `<li><button class="row" data-a="gdmap" data-k="${i}">${x ? thumb(x) : `<span class="th">${ic('plus')}</span>`}<span><small>${esc(m.name)}${m.sets.length ? `, ${m.sets.length} ${m.sets.length === 1 ? 'Satz' : 'Sätze'}` : ', nur im Plan'}</small><strong>${x ? esc(x.n) : m.meta?.own ? 'Bleibt deine eigene Übung' : 'Als eigene Übung anlegen'}</strong>${odd ? `<small>Wiederholungen werden als ${x.t === 'c' ? 'Minuten' : 'Sekunden'} übernommen</small>` : ''}</span></button></li>`; };
+    const g = ui.gd;
+    const row = (m, i) => { const x = m.id && info(m.id), odd = x && 'thc'.includes(x.t) && m.sets.some(s => s.reps && !s.sec && !s.km); return `<li><button class="row" data-a="gdmap" data-k="${i}">${x ? thumb(x) : `<span class="th">${ic('plus')}</span>`}<span><small>${esc(m.name)}${m.sets.length ? `, ${m.sets.length} ${m.sets.length === 1 ? 'Satz' : 'Sätze'}` : ', nur im Plan'}</small><strong>${x ? esc(x.n) : m.meta?.own ? 'Bleibt deine eigene Übung' : 'Als eigene Übung anlegen'}</strong>${odd ? `<small>Wiederholungen werden als ${x.t === 'c' ? 'Minuten' : 'Sekunden'} übernommen</small>` : ''}</span></button></li>`; };
     const open = g.map.map((m, i) => [m, i]), ask = open.filter(([m]) => !m.sure), ok = open.filter(([m]) => m.sure && m.id), mine = open.filter(([m]) => m.sure && !m.id), cur = g.plans.find(p => p.cur);
-    return `<div class="kpi"><div><b>${g.list.length}</b><small>Trainings</small></div><div><b>${nf(g.list.reduce((n, w) => n + w.sets.length, 0))}</b><small>Sätze</small></div><div><b>${g.map.length}</b><small>Übungen</small></div></div><p style="margin-top:14px">${g.list.length ? `Vom ${dt(g.list[0].start)} bis ${dt(g.list.at(-1).start)}.` : ''}${g.old ? ` Schon vorhanden und übersprungen: ${g.old}.` : ''}${g.open ? ` Geplante, aber nicht abgehakte Sätze bleiben weg: ${nf(g.open)}.` : ''}${g.bad ? ` Nicht lesbare Zeilen, bleiben weg: ${g.bad}.` : ''}</p>${Object.keys(S.workouts).some(k => k.startsWith('demo')) ? '<p class="info" style="margin-top:12px">Die Beispieldaten sind noch geladen. Entferne sie in den Einstellungen, sonst mischen sie sich mit deinen echten Trainings.</p>' : ''}${g.plans.length ? `<h2>Pläne</h2><ul class="list">${g.plans.map(p => `<li class="row"><span><strong>${esc(p.name)}</strong><small>${p.days.length} Trainingstage${p.cur ? ', wird dein aktiver Plan' : ''}</small></span></li>`).join('')}</ul>${cur ? `<p style="margin-top:8px"><small>Dazu kommen dein Wochenziel${g.goal ? ` (${g.goal} Trainings)` : ''} und deine Standardpause${g.rest ? ` (${g.rest} s)` : ''}.</small></p>` : ''}` : ''}${ask.length ? `<h2>Bitte prüfen</h2><p>Tippe auf eine Übung, um eine andere zu wählen.</p><ul class="list" style="margin-top:10px">${ask.map(a => row(...a)).join('')}</ul>` : ''}${mine.length ? `<h2>Deine eigenen Übungen</h2><p>Sie behalten Namen und Muskelgruppe. Tippe darauf, wenn du lieber eine Übung mit Bild aus dem Trainingsbuch nimmst.</p><ul class="list" style="margin-top:10px">${mine.map(a => row(...a)).join('')}</ul>` : ''}${ok.length ? `<h2>Erkannt</h2><ul class="list">${ok.map(a => row(...a)).join('')}</ul>` : ''}`;
-  }, () => `<button class="big" data-a="gdgo">${ui.gd.list.length ? `${ui.gd.list.length} ${ui.gd.list.length === 1 ? 'Training' : 'Trainings'}` : 'Pläne'} übernehmen</button>`);
+    const modes = g.meta ? `<div class="two" style="margin-bottom:16px"><button class="btn${g.own ? ' on' : ''}" data-a="gdmode" data-v="1">Meine Übungen</button><button class="btn${g.own ? '' : ' on'}" data-a="gdmode" data-v="">Zuordnen</button></div>` : '';
+    const pics = g.map.filter(m => m.meta?.img).length, ownList = () => `<h2>Übungen</h2><p>Jede Übung wird mit ihrem Namen aus Gym Day eine eigene Übung.${host?.hass ? ` Für ${pics} davon lädt Home Assistant danach das Foto von Gym Day.` : ' Die Fotos lädt nur die Version in Home Assistant.'}</p><ul class="list" style="margin-top:10px">${[...g.map].sort((a, b) => b.sets.length - a.sets.length).map(m => { const x = info(gdOwn(m.name) || ''); return `<li class="row">${x.own ? thumb(x) : `<span class="th">${ic('plus')}</span>`}<span><strong>${esc(m.name)}</strong><small>${m.sets.length ? `${m.sets.length} ${m.sets.length === 1 ? 'Satz' : 'Sätze'}` : 'Nur im Plan'}${m.meta?.img ? '' : ' · ohne Foto in Gym Day'}${x.own ? ' · schon angelegt' : ''}</small></span></li>`; }).join('')}</ul>`;
+    return `${modes}<div class="kpi"><div><b>${g.list.length}</b><small>Trainings</small></div><div><b>${nf(g.list.reduce((n, w) => n + w.sets.length, 0))}</b><small>Sätze</small></div><div><b>${g.map.length}</b><small>Übungen</small></div></div><p style="margin-top:14px">${g.list.length ? `Vom ${dt(g.list[0].start)} bis ${dt(g.list.at(-1).start)}.` : ''}${g.old ? g.own ? ` Schon vorhanden: ${g.old}. Diese Trainings werden aus der Datei neu geschrieben, damit sie deine Übungen verwenden.` : ` Schon vorhanden und übersprungen: ${g.old}.` : ''}${g.open ? ` Geplante, aber nicht abgehakte Sätze bleiben weg: ${nf(g.open)}.` : ''}${g.bad ? ` Nicht lesbare Zeilen, bleiben weg: ${g.bad}.` : ''}</p>${Object.keys(S.workouts).some(k => k.startsWith('demo')) ? '<p class="info" style="margin-top:12px">Die Beispieldaten sind noch geladen. Entferne sie in den Einstellungen, sonst mischen sie sich mit deinen echten Trainings.</p>' : ''}${g.plans.length ? `<h2>Pläne</h2><ul class="list">${g.plans.map(p => `<li class="row"><span><strong>${esc(p.name)}</strong><small>${p.days.length} Trainingstage${p.cur ? ', wird dein aktiver Plan' : ''}</small></span></li>`).join('')}</ul>${cur ? `<p style="margin-top:8px"><small>Dazu kommen dein Wochenziel${g.goal ? ` (${g.goal} Trainings)` : ''} und deine Standardpause${g.rest ? ` (${g.rest} s)` : ''}.</small></p>` : ''}` : ''}${g.own ? ownList() : ''}${!g.own && ask.length ? `<h2>Bitte prüfen</h2><p>Tippe auf eine Übung, um eine andere zu wählen.</p><ul class="list" style="margin-top:10px">${ask.map(a => row(...a)).join('')}</ul>` : ''}${!g.own && mine.length ? `<h2>Deine eigenen Übungen</h2><p>Sie behalten Namen und Muskelgruppe. Tippe darauf, wenn du lieber eine Übung mit Bild aus dem Trainingsbuch nimmst.</p><ul class="list" style="margin-top:10px">${mine.map(a => row(...a)).join('')}</ul>` : ''}${!g.own && ok.length ? `<h2>Erkannt</h2><ul class="list">${ok.map(a => row(...a)).join('')}</ul>` : ''}`;
+  }, () => !ui.gd.list.length && !ui.gd.plans.length ? '<button class="big" disabled>Schon alles übernommen</button>' : `<button class="big" data-a="gdgo">${ui.gd.list.length ? `${ui.gd.list.length} ${ui.gd.list.length === 1 ? 'Training' : 'Trainings'}` : 'Pläne'} übernehmen</button>`);
 }
 function gdSet(s, t) {
   const o = { k: s.k, ok: true }, put = (f, v) => { if (v) o[f] = v; };
   if (t === 'c') { put('min', gdRound(s.sec != null ? s.sec / 60 : s.km ? null : s.reps)); put('km', s.km); } else if (t === 't' || t === 'h') { put('sec', s.sec ?? s.reps); put('kg', s.kg); } else { put('kg', s.kg); put('reps', s.reps); }
   return o;
 }
+const gdOwn = name => { const k = gdNorm(name); return Object.keys(S.custom).find(i => !S.custom[i].del && gdNorm(S.custom[i].n) === k); };
+// Übungsbilder über Home Assistant holen, verkleinern und zur Übung speichern
+async function gdPhotos(jobs) {
+  let done = 0, bad = 0, why = '';
+  const next = async () => {
+    for (let j; (j = jobs.shift());) {
+      try {
+        const r = await host.hass.fetchWithAuth('/api/trainingsbuch/gymday_photo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: j.url }) });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || 'Fehler ' + r.status);
+        const small = await shrink(await gdFrame(await r.blob()), 900); if (S.custom[j.id]?.img) continue; const img = await storePic(small); store.put('custom', j.id, { ...S.custom[j.id], img }); done++;
+      } catch (e) { console.warn('Trainingsbuch: Foto', e); bad++; why = e.message; }
+      toast(`Fotos werden geladen: ${done} fertig, ${jobs.length} offen`);
+    }
+  };
+  await Promise.all([next(), next(), next()]);
+  if (!typing()) redraw();
+  toast(bad ? `${done} Fotos übernommen, ${bad} nicht: ${why}` : `${done} Fotos übernommen`);
+}
+// Bei bewegten Bildern zeigt die Mitte die Übung besser als der Anfang
+async function gdFrame(blob) {
+  if (blob.type === 'image/gif' && window.ImageDecoder) try { const d = new ImageDecoder({ data: await blob.arrayBuffer(), type: blob.type }); await d.tracks.ready; await d.completed; const n = d.tracks.selectedTrack.frameCount; const { image } = await d.decode({ frameIndex: n >> 1 }); const b = await createImageBitmap(image); image.close(); d.close(); return b; } catch { /* dann das erste Bild */ }
+  return createImageBitmap(blob, { imageOrientation: 'from-image' });
+}
 function gdImport() {
   const g = ui.gd, ids = {}, map = { ...S.settings.gymday?.map }, notes = { ...S.settings.notes };
-  for (const m of g.map) { let id = m.id; if (!id) { id = uid('c'); const t = m.meta?.t || gdKind(m.sets), q = t === 'c' || /maschine|gerät|latzug|presse/i.test(m.name) ? 'ma' : /kabel/i.test(m.name) ? 'ca' : t === 'r' ? 'bw' : 'ot'; store.put('custom', id, { n: m.name.slice(0, 80), m: m.meta?.m?.length ? m.meta.m : /wade/i.test(m.name) ? ['ca'] : [], q, t }); } ids[m.name] = map[m.name] = id; if (g.notes?.[m.name]) notes[id] ??= g.notes[m.name]; }
+  const was = { ...map }, jobs = [], exists = new Set(Object.keys(S.plans));
+  for (const m of g.map) { const lib = BY[m.id]; let id = g.own ? gdOwn(m.name) : m.id; if (!id) { id = uid('c'); const t = m.meta?.t || gdKind(m.sets), q = m.meta?.q || (t === 'c' || /maschine|gerät|latzug|presse/i.test(m.name) ? 'ma' : /kabel/i.test(m.name) ? 'ca' : t === 'r' ? 'bw' : 'ot'); store.put('custom', id, { n: m.name.slice(0, 80), m: m.meta?.m?.length ? m.meta.m : /wade/i.test(m.name) ? ['ca'] : [], q, t, ...(m.meta?.s.length && { s: m.meta.s }), ...(lib?.g && { g: lib.g }) }); }
+    if (g.own && host?.hass && m.meta?.img && S.custom[id] && !S.custom[id].img && mayEdit(info(id))) jobs.push({ id, url: m.meta.img });
+    if (g.own && was[m.name] && was[m.name] !== id && notes[was[m.name]]) notes[id] ??= notes[was[m.name]];
+    ids[m.name] = map[m.name] = id; if (g.notes?.[m.name]) notes[id] ??= g.notes[m.name]; }
   store.put('settings', 'gymday', { map, v: 2 }); store.put('settings', 'notes', notes);
   for (const w of g.list) {
     const items = [];
     for (const s of w.sets) { const ex = ids[s.ex]; let i = items.find(i => i.ex === ex); if (!i) items.push(i = { ex, r: '', rest: s.rest ?? cfg().rest, sets: [] }); i.sets.push(gdSet(s, info(ex).t)); if (s.note && !(i.note || '').includes(s.note)) i.note = ((i.note ? i.note + '\n' : '') + s.note).slice(0, 1000); }
     const o = { name: w.name.slice(0, 80), start: w.start, end: w.end > w.start ? w.end : w.start, items, src: 'gymday', ...(w.note && { note: w.note.slice(0, 2000) }), ...(g.meta && { v: 2 }), ...(!w.timed && { day: true }) }; o.vol = Math.round(volume(o)); store.put('workouts', w.id, o);
   }
-  for (const p of g.plans) store.put('plans', p.id, { name: p.name, at: Date.now() - (p.cur ? 0 : 1000), days: p.days.map(d => ({ name: d.name, items: d.items.map(i => ({ ...i, ex: ids[i.ex] })) })) });
+  // Früher zugeordnete Übungen auch in Plänen und seither gemachten Trainings umstellen
+  if (g.own) {
+    const to = {}; for (const m of g.map) if (was[m.name] && was[m.name] !== ids[m.name]) to[was[m.name]] ??= ids[m.name];
+    const same = (a, b) => a === b || 'wr'.includes(a) && 'wr'.includes(b), swapEx = i => to[i.ex] && same(info(to[i.ex]).t, info(i.ex).t) ? { ...i, ex: to[i.ex] } : i, done = new Set(g.list.map(w => w.id));
+    if (Object.keys(to).length) {
+      for (const [k, p] of Object.entries(S.plans)) if (k.startsWith('gd')) store.put('plans', k, { ...p, days: p.days.map(d => ({ ...d, items: d.items.map(swapEx) })) });
+      for (const [k, w] of Object.entries(S.workouts)) if (!done.has(k) && String(w.plan || '').startsWith('gd')) store.put('workouts', k, { ...w, items: w.items.map(swapEx) });
+      if (act()) store.put('active', 'main', { ...act(), items: act().items.map(swapEx) });
+    }
+  }
+  for (const p of g.plans) if (!exists.has(p.id)) store.put('plans', p.id, { name: p.name, at: Date.now() - (p.cur ? 0 : 1000), days: p.days.map(d => ({ name: d.name, items: d.items.map(i => ({ ...i, ex: ids[i.ex] })) })) });
   const cur = g.plans.find(p => p.cur);
   if (cur) { const last = g.list.at(-1), at = last ? cur.days.findIndex(d => d.name === last.name) : -1; setCfg({ plan: cur.id, pos: (at + 1) % cur.days.length, ...(g.goal && { goal: Math.min(14, Math.max(1, g.goal)) }), ...(g.rest && { rest: g.rest }) }); }
   if (!g.list.length) { ui.gd = null; closeAll(); ui.mine = true; go('plans'); return toast('Pläne übernommen'); }
-  const n = g.list.length; ui.month = ymd(g.list.at(-1).start).slice(0, 7); ui.gd = null; closeAll(); go('hist'); toast(`${n} ${n === 1 ? 'Training' : 'Trainings'} übernommen`);
+  const n = g.list.length; ui.month = ymd(g.list.at(-1).start).slice(0, 7); ui.gd = null; closeAll(); go('hist'); if (jobs.length) gdPhotos(jobs).catch(fail); else toast(`${n} ${n === 1 ? 'Training' : 'Trainings'} übernommen`);
 }
