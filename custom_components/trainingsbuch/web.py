@@ -16,6 +16,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 
 from .const import DOMAIN, MAX_EXPORT, TABLES
+from .images import ServeView, UploadView
 from .log import Log
 from .phones import async_phones
 
@@ -128,6 +129,8 @@ def ws_phones(
 def async_register(hass: HomeAssistant) -> None:
     """Schnittstellen einmal je Start anmelden."""
     hass.http.register_view(TempView)
+    hass.http.register_view(UploadView)
+    hass.http.register_view(ServeView)
     websocket_api.async_register_command(hass, ws_subscribe)
     websocket_api.async_register_command(hass, ws_write)
     websocket_api.async_register_command(hass, ws_phones)

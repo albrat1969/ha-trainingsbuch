@@ -11,7 +11,7 @@ Trainingstagebuch fürs Fitnessstudio und für zuhause, als eigene Seite in der 
 - Import aus Gym Day: Trainings, eigene Pläne, eigene Übungen und Notizen aus der ZIP-Sicherung, oder Trainings aus dem CSV-Export
 - Sicherung als Datei und Export als CSV
 - Jeder Benutzer von Home Assistant hat sein eigenes Trainingsbuch und sieht nur seines
-- Eine Übungsdatenbank für alle, auch für selbst angelegte Übungen
+- Eine Übungsdatenbank für alle, auch für selbst angelegte Übungen mit eigenem Foto (Kamera oder Galerie)
 
 Benötigt Home Assistant 2026.10 oder neuer.
 
@@ -34,7 +34,7 @@ Nach jedem Training wird das Ereignis `trainingsbuch_workout_finished` ausgelös
 
 ## Daten
 
-Alle Einträge liegen nur in deinem Home Assistant (`.storage/trainingsbuch`) und sind Teil der normalen Sicherung. Ohne Empfang werden Eingaben in der geöffneten Seite zwischengespeichert und später übertragen.
+Alle Einträge liegen nur in deinem Home Assistant (`.storage/trainingsbuch`) und sind Teil der normalen Sicherung. Fotos zu eigenen Übungen liegen im Ordner `trainingsbuch` neben der Konfiguration. Ohne Empfang werden Eingaben in der geöffneten Seite zwischengespeichert und später übertragen.
 
 ## Hinweis
 

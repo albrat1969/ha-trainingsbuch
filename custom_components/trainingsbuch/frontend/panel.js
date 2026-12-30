@@ -12,7 +12,7 @@ class TrainingsbuchPanel extends HTMLElement {
     // Home Assistant gibt dem Bereich keine feste Höhe, daher vom Bildschirm abzüglich der Geräteränder ausgehen
     this.style.cssText = 'display:block;height:calc(100dvh - var(--safe-area-inset-top, 0px) - var(--safe-area-inset-bottom, 0px))';
     const f = this._frame = document.createElement('iframe');
-    f.title = 'Trainingsbuch'; f.allow = 'screen-wake-lock; autoplay'; f.style.cssText = 'border:0;width:100%;height:100%;display:block';
+    f.title = 'Trainingsbuch'; f.allow = 'screen-wake-lock; autoplay; camera'; f.style.cssText = 'border:0;width:100%;height:100%;display:block';
     f.host = this; f.src = this._panel.config.base + '/index.html';
     this.append(f);
   }

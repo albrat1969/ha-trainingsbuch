@@ -17,7 +17,7 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
-from . import calc, web
+from . import calc, images, web
 from .const import DOMAIN, EVENT_FINISHED, PANEL_URL
 from .log import Log
 from .rest import RestTimer
@@ -66,6 +66,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: TrainingsbuchEntry) -> b
             timer.changed(user_id)
         if table == "settings" and not log.shows_sensors(user_id):
             _remove_device(hass, user_id)
+        if table == "custom":
+            used = {rec.get("img") for rec in log.custom.values()}
+            for old in before.values():
+                if old and (image := old.get("img")) and image not in used:
+                    hass.async_create_task(images.async_delete(hass, str(image)))
         if table != "workouts":
             return
         now = dt_util.utcnow().timestamp()

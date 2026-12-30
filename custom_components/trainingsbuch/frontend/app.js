@@ -22,7 +22,10 @@ const act = () => S.active.main;
 const plan = () => S.plans[cfg().plan];
 const nextDay = () => { const p = plan(); return p?.days.length ? cfg().pos % p.days.length : 0; };
 
-const thumb = x => { if (x.i == null) return `<span class="th">${ic('home')}</span>`; const k = x.i % 100; return `<span class="th" style="background:#fff url(img/s${x.i / 100 | 0}.webp) ${-(k % 10) * 72}px ${-(k / 10 | 0) * 48}px/720px 480px"></span>`; };
+// Fotos eigener Übungen: Kennung in Home Assistant, sonst im Eintrag selbst
+const PHOTO = /^(?:[0-9a-f]{32}|data:image\/jpeg;base64,[A-Za-z0-9+/=]+)$/;
+const photo = x => typeof x.img === 'string' && PHOTO.test(x.img) ? x.img.startsWith('data:') ? x.img : '/api/trainingsbuch/image/' + x.img : '';
+const thumb = x => { if (photo(x)) return `<img class="th ph" src="${photo(x)}" alt="" loading="lazy">`; if (x.i == null) return `<span class="th">${ic('home')}</span>`; const k = x.i % 100; return `<span class="th" style="background:#fff url(img/s${x.i / 100 | 0}.webp) ${-(k % 10) * 72}px ${-(k / 10 | 0) * 48}px/720px 480px"></span>`; };
 const sub = x => esc([x.m.map(m => MUSCLE[m]).join(', '), GEAR[x.q]].filter(Boolean).join(' · '));
 const goal = (i, x = info(i.ex)) => { const n = i.n ?? i.sets?.filter(s => s.k !== 'w').length, r = i.r; return `${n} ${n === 1 ? 'Satz' : 'Sätze'}${r ? ` à ${x.t === 'c' ? nf(r / 60) + ' min' : 'th'.includes(x.t) ? r + ' s' : r + ' Wdh.'}` : ''}`; };
 
@@ -153,7 +156,7 @@ function openEx(id) {
     const val = i => { const ss = work(i); return x.t === 'w' ? Math.max(...ss.map(e1rm)) : x.t === 'c' ? Math.max(...ss.map(s => s.km || s.min || 0)) : Math.max(...ss.map(s => s.reps || s.sec || 0)); };
     const pts = hist.slice(0, 60).reverse().map(w => [w.start, val(w.items.find(i => i.ex === id && work(i).length))]).filter(p => p[1]);
     const unit = { w: 'kg', c: 'km', r: 'Wiederholungen' }[x.t] || 'Sekunden', best = [r.kg && [nf(r.kg) + ' kg', 'Höchstes Gewicht'], r.e1 && x.t === 'w' && [nf(r.e1, 1) + ' kg', 'Geschätztes Maximum'], r.reps && [r.reps, 'Meiste Wiederholungen'], r.sec && [mmss(r.sec), 'Längste Zeit'], r.km && [nf(r.km) + ' km', 'Weiteste Strecke']].filter(Boolean).slice(0, 3);
-    return `${x.i != null ? `<div class="pic go" role="img" aria-label="Start- und Endposition" style="background-image:url(img/b${x.i / 20 | 0}.webp);background-position-y:${(x.i % 20) / 19 * 100}%"></div>` : ''}
+    return `${photo(x) ? `<img class="pic ph" src="${photo(x)}" alt="${esc(x.n)}">` : ''}${x.i != null ? `<div class="pic go" role="img" aria-label="Start- und Endposition" style="background-image:url(img/b${x.i / 20 | 0}.webp);background-position-y:${(x.i % 20) / 19 * 100}%"></div>` : ''}
     <div class="tags">${x.m.map(m => `<span class="m">${MUSCLE[m]}</span>`).join('')}${x.s.map(m => `<span>${MUSCLE[m]}</span>`).join('')}<span>${GEAR[x.q]}</span></div>
     <div class="two"><button class="btn${fav ? ' on' : ''}" data-a="star" data-id="${esc(id)}">${ic('star')}Favorit</button>${mayEdit(x) ? `<button class="btn" data-a="editex" data-id="${esc(id)}">Bearbeiten</button>` : act() && !act().edit && !ui.pick ? `<button class="btn" data-a="addlive" data-id="${esc(id)}">Zum Training</button>` : ''}</div>
     ${hist.length ? `<h2>Deine Werte</h2><div class="kpi">${best.map(([v, t]) => `<div><b>${v}</b><small>${t}</small></div>`).join('')}</div><h3 style="margin:18px 0 6px">${x.t === 'w' ? 'Geschätztes Maximum' : 'Bester Satz'} in ${unit}</h3>${lineChart(pts, unit)}<h2>Letzte Einheiten</h2><ul class="list">${hist.slice(0, 10).map(w => `<li><button class="row" data-a="workout" data-id="${esc(w.id)}"><span><strong>${dt(w.start)}</strong><small>${w.items.filter(i => i.ex === id).flatMap(work).map(s => esc(setText(x.t, s))).join(' · ')}</small></span></button></li>`).join('')}</ul>` : ''}
@@ -162,8 +165,39 @@ function openEx(id) {
   });
 }
 function openCustom(id) {
+  ui.pic = undefined;
   const x = id ? info(id) : { n: ui.q, q: 'ma', m: ['ch'], t: 'w' }, opt = (o, v) => Object.entries(o).map(([k, n]) => `<option value="${k}"${k === v ? ' selected' : ''}>${n}</option>`).join('');
-  sheet(id ? 'Übung bearbeiten' : 'Eigene Übung', `<form id="cform" data-id="${esc(id || '')}"><label>Name<input id="c-n" name="n" required maxlength="80" value="${esc(x.n)}"></label><label>Hauptmuskel<select id="c-m" name="m">${opt(MUSCLE, x.m[0])}</select></label><label>Gerät<select id="c-q" name="q">${opt(GEAR, x.q)}</select></label><label>Was wird eingetragen?<select id="c-t" name="t">${opt(KIND, x.t)}</select></label><button class="big">Speichern</button></form>${id || !host?.hass ? '' : '<p style="margin-top:10px"><small>Alle Benutzer können diese Übung verwenden.</small></p>'}${id ? `<button class="btn bad" style="margin-top:14px" data-a="delex" data-id="${esc(id)}">Übung löschen</button>` : ''}`);
+  sheet(id ? 'Übung bearbeiten' : 'Eigene Übung', `<form id="cform" data-id="${esc(id || '')}"><div class="pf" id="pf">${photo(x) ? `<img src="${photo(x)}" alt="Foto der Übung">` : '<span>Noch kein Bild</span>'}</div><div class="two"><button type="button" class="btn" data-a="camera">Kamera</button><button type="button" class="btn" data-a="gallery">Galerie</button></div><button type="button" class="link" id="nopic" data-a="nopic"${photo(x) ? '' : ' hidden'}>Bild entfernen</button><input id="picfile" type="file" accept="image/*" data-c="pic" hidden><input id="picsnap" type="file" accept="image/*" capture="environment" data-c="pic" hidden><label>Name<input id="c-n" name="n" required maxlength="80" value="${esc(x.n)}"></label><label>Hauptmuskel<select id="c-m" name="m">${opt(MUSCLE, x.m[0])}</select></label><label>Gerät<select id="c-q" name="q">${opt(GEAR, x.q)}</select></label><label>Was wird eingetragen?<select id="c-t" name="t">${opt(KIND, x.t)}</select></label><button class="big">Speichern</button></form>${id || !host?.hass ? '' : '<p style="margin-top:10px"><small>Alle Benutzer können diese Übung verwenden.</small></p>'}${id ? `<button class="btn bad" style="margin-top:14px" data-a="delex" data-id="${esc(id)}">Übung löschen</button>` : ''}`);
+}
+
+// Foto verkleinern; unverändert bleibt ui.pic undefined, null heißt entfernen
+async function shrink(src, max) {
+  const w = src.videoWidth || src.width, h = src.videoHeight || src.height, f = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w * f)); c.height = Math.max(1, Math.round(h * f));
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0, c.width, c.height);
+  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('Das Bild konnte nicht gelesen werden.')), 'image/jpeg', .8));
+}
+async function usePic(src) {
+  if (!$('#cform')) return;
+  ui.pic = await shrink(src, host?.hass ? 900 : 480);
+  const i = new Image(); i.alt = 'Foto der Übung'; i.src = await dataUrl(ui.pic); $('#pf').replaceChildren(i); $('#nopic').hidden = false;
+}
+const dataUrl = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
+async function storePic(blob) {
+  if (!host?.hass) return dataUrl(blob);
+  const r = await host.hass.fetchWithAuth('/api/trainingsbuch/image', { method: 'POST', body: blob });
+  if (!r.ok) throw new Error('Das Bild konnte nicht gespeichert werden.');
+  return (await r.json()).id;
+}
+async function camera() {
+  // Im Browser fehlt die Kamera ohne https oder ohne Freigabe; dann übernimmt die Auswahl des Handys
+  if (!host?.hass || ui.nocam || !navigator.mediaDevices?.getUserMedia) return $('#picsnap').click();
+  let stream; try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } } }); } catch { ui.nocam = true; return toast('Die Kamera ist hier nicht freigegeben. Tippe nochmal auf Kamera oder nimm die Galerie.'); }
+  const d = $('#cam'); d.innerHTML = '<video autoplay playsinline muted></video><div><button data-x="0">Abbrechen</button><button class="snap" data-x="1" aria-label="Foto aufnehmen"></button></div>';
+  const v = $('video', d); v.srcObject = stream;
+  d.onclose = () => { stream.getTracks().forEach(t => t.stop()); d.innerHTML = ''; };
+  d.onclick = async e => { const x = e.target.closest('[data-x]')?.dataset.x; if (!x) return; if (x === '1') { if (!v.videoWidth) return; try { await usePic(v); } catch (err) { fail(err); } } d.close(); };
+  d.showModal();
 }
 
 // ---------- Laufendes Training ----------
@@ -284,7 +318,9 @@ function csv() {
   return '\ufeff' + rows.map(r => r.map(q).join(';')).join('\r\n');
 }
 async function exportData(kind) {
-  const name = `trainingsbuch-${ymd()}.${kind}`, text = kind === 'csv' ? csv() : JSON.stringify({ app: 'trainingsbuch', version: 1, data: Object.fromEntries(TABLES.filter(t => t !== 'active').map(t => [t, S[t]])) });
+  // Fotos in die Sicherung einbetten, damit sie auch anderswo vollständig ist
+  const custom = clone(S.custom); if (kind === 'json' && host?.hass) for (const x of Object.values(custom)) if (photo(x) && !x.img.startsWith('data:')) try { const r = await fetch(photo(x)); if (r.ok) x.img = await dataUrl(await r.blob()); } catch { /* dann ohne Foto */ }
+  const name = `trainingsbuch-${ymd()}.${kind}`, text = kind === 'csv' ? csv() : JSON.stringify({ app: 'trainingsbuch', version: 1, data: Object.fromEntries(TABLES.filter(t => t !== 'active').map(t => [t, t === 'custom' ? custom : S[t]])) });
   if (host?.hass) {
     const r = await host.hass.fetchWithAuth('/api/trainingsbuch/temp/' + name, { method: 'POST', body: text }); if (!r.ok) throw new Error('Export fehlgeschlagen');
     const { path } = await host.hass.callWS({ type: 'auth/sign_path', path: (await r.json()).path, expires: 600 });
@@ -298,7 +334,7 @@ async function importData(file) {
   if (!['trainingsbuch', 'ironlog'].includes(o?.app) || typeof o.data !== 'object') return toast('Das ist keine Sicherung aus dem Trainingsbuch.');
   const okW = w => w && Array.isArray(w.items) && Number.isFinite(w.start) && w.items.every(i => i && Array.isArray(i.sets)), okP = p => p && Array.isArray(p.days) && p.days.every(d => d && Array.isArray(d.items)); let n = 0;
   if (!await ask('Sicherung einlesen? Gleiche Einträge werden überschrieben, andere bleiben.', 'Einlesen')) return;
-  for (const t of TABLES) if (t !== 'active') for (const [k, v] of Object.entries(o.data[t] || {})) if (/^[\w.:~@+-]{1,120}$/.test(k) && v && typeof v === 'object' && (t !== 'workouts' || okW(v)) && (t !== 'plans' || okP(v)) && (t !== 'custom' || Array.isArray(v.m) && FIELDS[v.t] && !S.custom[k])) { store.put(t, k, v); n++; }
+  for (const t of TABLES) if (t !== 'active') for (const [k, v] of Object.entries(o.data[t] || {})) if (/^[\w.:~@+-]{1,120}$/.test(k) && v && typeof v === 'object' && (t !== 'workouts' || okW(v)) && (t !== 'plans' || okP(v)) && (t !== 'custom' || Array.isArray(v.m) && FIELDS[v.t] && !S.custom[k])) { if (t === 'custom' && host?.hass && photo(v).startsWith('data:')) try { v.img = await storePic(new Blob([Uint8Array.from(atob(v.img.split(',')[1]), c => c.charCodeAt(0))])); } catch { delete v.img; } store.put(t, k, v); n++; }
   redraw(); toast(`${n} Einträge eingelesen`);
 }
 function demo() {
@@ -331,7 +367,7 @@ const A = {
   additems: d => pick(sel => savePlan(d.id, p => p.days[+d.d].items.push(...sel.map(ex => ({ ex, n: 3, r: { w: '8-12', r: '10-15', t: '30', h: '40', c: '600' }[info(ex).t], rest: cfg().rest }))))),
   edititem: d => openItem(d.id, +d.d, +d.k), itemup: d => { stack.pop(); savePlan(d.id, p => swap(p.days[+d.d].items, +d.k, d.k - 1)); drawSheetBack(); }, itemdown: d => { stack.pop(); savePlan(d.id, p => swap(p.days[+d.d].items, +d.k, +d.k + 1)); drawSheetBack(); },
   delitem: d => { stack.pop(); savePlan(d.id, p => p.days[+d.d].items.splice(+d.k, 1)); drawSheetBack(); }, swapitem: d => pick(([ex]) => savePlan(d.id, p => { const i = p.days[+d.d].items[+d.k]; if (info(i.ex).t !== info(ex).t) i.r = ''; i.ex = ex; }), true),
-  ex: d => openEx(d.id), star: d => { const f = { ...cfg().fav }; if (f[d.id]) delete f[d.id]; else f[d.id] = 1; setCfg({ fav: f }); drawSheet(); if (!live) relist(); }, newex: () => openCustom(), editex: d => openCustom(d.id),
+  ex: d => openEx(d.id), star: d => { const f = { ...cfg().fav }; if (f[d.id]) delete f[d.id]; else f[d.id] = 1; setCfg({ fav: f }); drawSheet(); if (!live) relist(); }, newex: () => openCustom(), camera, gallery: () => $('#picfile').click(), nopic: () => { ui.pic = null; $('#pf').innerHTML = '<span>Noch kein Bild</span>'; $('#nopic').hidden = true; }, editex: d => openCustom(d.id),
   delex: async d => { if (!await ask('Diese Übung löschen? Sie verschwindet aus der Liste, alte Trainings behalten sie.', 'Löschen')) return; store.put('custom', d.id, { ...S.custom[d.id], del: true }); closeAll(); paint(); },
   fav: () => { ui.fav = !ui.fav; ui.max = 60; refilter(); }, group: d => { ui.g = ui.g === d.v ? '' : d.v; ui.max = 60; refilter(); }, gear: d => { ui.gear = ui.gear === d.v ? '' : d.v; ui.max = 60; refilter(); }, more: () => { ui.max += 60; relist(); },
   pick: d => { const p = ui.pick; if (p.single) { ui.pick = null; stack.pop(); p.done([d.id]); return drawSheetBack(); } p.sel = p.sel.includes(d.id) ? p.sel.filter(x => x !== d.id) : [...p.sel, d.id]; drawSheet(); },
@@ -390,12 +426,13 @@ document.addEventListener('change', e => {
   else if (d.c === 'cfg') { setCfg({ [d.f]: t.type === 'checkbox' ? t.checked : d.f === 'notify' ? t.value : d.f === 'goal' ? Math.min(14, Math.max(1, Math.round(num(t.value) || 3))) : num(t.value) ?? { rest: 90, bar: 20 }[d.f] }); paint(); }
   else if (d.c === 'dayname') savePlan(d.id, p => { p.days[+d.d].name = t.value.trim() || `Tag ${+d.d + 1}`; }, true);
   else if (d.c === 'item') savePlan(d.id, p => { const i = p.days[+d.d].items[+d.k], v = t.value.trim(); if (d.f === 'n') i.n = Math.min(30, Math.max(1, Math.round(num(v) || 3))); else if (d.f === 'rest') i.rest = Math.round(num(v) ?? 90); else if (d.f === 'ss') { if (v) i.ss = v; else delete i.ss; } else { const x = info(i.ex).t; if (x === 'c') i.r = num(v) ? String(Math.round(num(v) * 60)) : ''; else { const m = v.replace(/\s|bis/g, x => x === 'bis' ? '-' : '').replace('–', '-').match(/^\d{1,4}(-\d{1,4})?$/); i.r = m ? m[0] : i.r; } } }, true);
+  else if (d.c === 'pic' && t.files[0]) { const f = t.files[0]; t.value = ''; createImageBitmap(f, { imageOrientation: 'from-image' }).then(usePic).catch(() => toast('Dieses Bild kann ich nicht lesen.')); }
   else if (d.c === 'file' && t.files[0]) importData(t.files[0]).catch(fail);
   else if (d.c === 'gdfile' && t.files[0]) { openGymDay(t.files[0]).catch(fail); t.value = ''; }
 });
-document.addEventListener('submit', e => {
+document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, v = Object.fromEntries(new FormData(f)), id = f.dataset.id;
-  if (f.id === 'cform') { const k = id || uid('c'); store.put('custom', k, { n: v.n.trim() || 'Übung', m: [v.m], q: v.q, t: v.t, ...(S.custom[k]?.by && { by: S.custom[k].by }), ...(S.custom[k]?.note && { note: S.custom[k].note }) }); if (id) stack.pop(); stack.pop(); if (ui.pick && !id) { if (ui.pick.single) return A.pick({ id: k }); ui.pick.sel.push(k); } paint(); drawSheetBack(); toast('Übung gespeichert'); }
+  if (f.id === 'cform') { const k = id || uid('c'), go = $('.big', f); let img = S.custom[k]?.img; go.disabled = true; try { img = ui.pic === undefined ? img : ui.pic && await storePic(ui.pic); } catch (x) { go.disabled = false; return fail(x); } if (!f.isConnected) return; ui.pic = undefined; store.put('custom', k, { n: v.n.trim() || 'Übung', m: [v.m], q: v.q, t: v.t, ...(img && { img }), ...(S.custom[k]?.by && { by: S.custom[k].by }), ...(S.custom[k]?.note && { note: S.custom[k].note }) }); if (id) stack.pop(); stack.pop(); if (ui.pick && !id) { if (ui.pick.single) return A.pick({ id: k }); ui.pick.sel.push(k); } paint(); drawSheetBack(); toast('Übung gespeichert'); }
   if (f.id === 'pform') { stack.pop(); savePlan(id, p => { p.name = v.n.trim() || p.name; }); drawSheetBack(); }
   if (f.id === 'bform') { const b = { date: v.date }; for (const k in BODY) if (num(v[k])) b[k] = num(v[k]); if (Object.keys(b).length < 2) return toast('Trag mindestens einen Wert ein.'); const k = Object.keys(S.body).find(k => S.body[k].date === v.date && k !== id); if (k) Object.assign(b, { ...S.body[k], ...b }); if (id && id !== (k || id)) store.put('body', id, null); store.put('body', k || id || v.date, b); closeAll(); paint(); }
   if (f.id === 'lform') { const s = +new Date(`${v.d}T${v.t}`), id = uid('w'); store.put('active', 'main', { name: v.n.trim() || 'Training', start: s, end: s + Math.min(num(v.m) || 60, 1440) * 6e4, items: [], edit: id }); live = true; closeAll(); paint(); }
@@ -409,6 +446,8 @@ $('#sheet').addEventListener('cancel', e => { e.preventDefault(); back(); });
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeAll(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); tick(); } });
 setInterval(tick, 500);
+// Fehlt ein Foto, erscheint das Symbol
+document.addEventListener('error', e => { if (e.target.matches?.('img.th')) e.target.outerHTML = `<span class="th">${ic('home')}</span>`; else if (e.target.matches?.('img.pic')) e.target.remove(); }, true);
 
 let late = false;
 const typing = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
