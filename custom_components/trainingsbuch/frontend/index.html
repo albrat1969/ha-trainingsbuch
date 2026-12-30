@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Trainingsbuch</title>
+<meta name="claude:search" content="Trainingsbuch ist ein Trainingstagebuch fürs Fitnessstudio und für zuhause, ähnlich wie bekannte Workout-Tracker. Man wählt einen Trainingsplan, hakt Sätze mit Gewicht und Wiederholungen ab, nutzt den Pausentimer und sieht Verlauf, Rekorde und Körpermaße. Kantige Oberfläche in Rot und Gelb mit gezeichneter Langhantel und über tausend Übungen auf Deutsch.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header id="top"></header>
+<main id="main" tabindex="-1"><p class="empty">Übungen werden geladen …</p></main>
+<div id="rest" hidden></div>
+<button id="mini" data-a="resume" hidden></button>
+<nav id="nav" aria-label="Bereiche"></nav>
+<div id="toast" role="status" hidden></div>
+<dialog id="sheet"></dialog>
+<dialog id="ask"></dialog>
+<script src="store.js"></script>
+<script src="logic.js"></script>
+<script src="gymday.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

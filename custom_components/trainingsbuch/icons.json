@@ -1,0 +1,26 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "running": {
+        "default": "mdi:dumbbell"
+      }
+    },
+    "sensor": {
+      "last_workout": {
+        "default": "mdi:calendar-check"
+      },
+      "next_workout": {
+        "default": "mdi:clipboard-text-play"
+      },
+      "workouts_week": {
+        "default": "mdi:calendar-week"
+      },
+      "volume_week": {
+        "default": "mdi:weight-lifter"
+      },
+      "body_weight": {
+        "default": "mdi:scale-bathroom"
+      }
+    }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Trainingsbuch",
+        "description": "Adds a workout log for the gym and for home to the sidebar. Every Home Assistant user gets their own log."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Already set up."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "running": {
+        "name": "Workout running"
+      }
+    },
+    "sensor": {
+      "last_workout": {
+        "name": "Last workout"
+      },
+      "next_workout": {
+        "name": "Next workout"
+      },
+      "workouts_week": {
+        "name": "Workouts this week"
+      },
+      "volume_week": {
+        "name": "Weight moved this week"
+      },
+      "body_weight": {
+        "name": "Body weight"
+      }
+    }
+  }
+}

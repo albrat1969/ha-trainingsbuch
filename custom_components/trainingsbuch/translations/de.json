@@ -1,0 +1,37 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Trainingsbuch",
+        "description": "Fügt der Seitenleiste ein Trainingstagebuch fürs Studio und für zuhause hinzu. Jeder Benutzer von Home Assistant bekommt sein eigenes."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Bereits eingerichtet."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "running": {
+        "name": "Training läuft"
+      }
+    },
+    "sensor": {
+      "last_workout": {
+        "name": "Letztes Training"
+      },
+      "next_workout": {
+        "name": "Nächstes Training"
+      },
+      "workouts_week": {
+        "name": "Trainings diese Woche"
+      },
+      "volume_week": {
+        "name": "Bewegtes Gewicht diese Woche"
+      },
+      "body_weight": {
+        "name": "Körpergewicht"
+      }
+    }
+  }
+}
