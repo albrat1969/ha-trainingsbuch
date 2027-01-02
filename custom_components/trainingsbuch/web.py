@@ -19,6 +19,7 @@ from .const import DOMAIN, MAX_EXPORT, TABLES
 from .images import GymDayView, ServeView, UploadView
 from .log import Log
 from .phones import async_phones
+from .watch import async_sources, async_subscribe
 
 if TYPE_CHECKING:
     from . import TrainingsbuchEntry
@@ -125,6 +126,30 @@ def ws_phones(
     connection.send_result(msg["id"], async_phones(hass, connection.user))
 
 
+@websocket_api.websocket_command({vol.Required("type"): "trainingsbuch/watches"})
+@callback
+def ws_watches(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Uhren und Handys mit Gesundheitswerten."""
+    connection.send_result(msg["id"], async_sources(hass, connection.user))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "trainingsbuch/watch"})
+@callback
+def ws_watch(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Werte der eigenen Uhr, laufend."""
+    connection.send_result(msg["id"])
+    connection.subscriptions[msg["id"]] = async_subscribe(
+        hass,
+        _log(hass),
+        connection.user,
+        lambda data: connection.send_event(msg["id"], data),
+    )
+
+
 @callback
 def async_register(hass: HomeAssistant) -> None:
     """Schnittstellen einmal je Start anmelden."""
@@ -135,3 +160,5 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_subscribe)
     websocket_api.async_register_command(hass, ws_write)
     websocket_api.async_register_command(hass, ws_phones)
+    websocket_api.async_register_command(hass, ws_watches)
+    websocket_api.async_register_command(hass, ws_watch)
