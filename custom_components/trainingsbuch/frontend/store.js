@@ -76,7 +76,7 @@ const store = {
     if (host?.hass) {
       this.mode = 'ha'; this.key = 'trainingsbuch:' + host.hass.user.id;
       this.load();
-      this.send = (table, items) => host.hass.callWS({ type: 'trainingsbuch/write', table, items });
+      this.send = (table, items) => host.hass.callWS({ type: 'trainingsbuch/write', table, items, now: Date.now() });
       host.hass.connection.subscribeMessage(m => {
         if (m.full) this.receiveAll(m.full);
         else if (this.receive(m.table, m.items)) { this.cache(); this.onchange(); }
@@ -108,5 +108,7 @@ const store = {
     } catch (e) { console.warn('Trainingsbuch: nur lokal', e); }
   },
 };
-addEventListener('pagehide', () => store.cacheNow());
+// Beim Sperren oder Wechseln hält das Handy die Seite an, daher vorher alles wegschicken
+addEventListener('pagehide', () => { store.cacheNow(); store.flush(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') store.cacheNow(); store.flush(); });
 addEventListener('online', () => store.flush());

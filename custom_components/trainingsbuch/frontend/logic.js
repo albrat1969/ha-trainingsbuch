@@ -76,4 +76,12 @@ function weeks(n) {
   for (let i = n - 1; i >= 0; i--) { const a = new Date(m); a.setDate(a.getDate() - 7 * i); const b = new Date(a); b.setDate(b.getDate() + 7); const ws = Object.values(S.workouts).filter(w => w.start >= +a && w.start < +b); out.push({ a, ws, vol: ws.reduce((s, w) => s + volume(w), 0) }); }
   return out;
 }
+// Jahresziel: Das Trainingsjahr beginnt jedes Jahr am selben Tag („MM-TT“). Das Soll wächst gleichmäßig, heute zählt noch nicht dazu
+function yearGoal(goal, from, now = new Date()) {
+  const [mo, d] = from.split('-').map(Number), at = y => new Date(y, mo - 1, d), y = now.getFullYear() - (now < at(now.getFullYear()) ? 1 : 0);
+  const a = at(y), b = at(y + 1), today = new Date(now.getFullYear(), now.getMonth(), now.getDate()), days = (p, q) => Math.round((q - p) / DAY);
+  const total = days(a, b), gone = days(a, today), n = Object.values(S.workouts).filter(w => w.start >= +a && w.start < +b).length;
+  const due = Math.floor(goal * gone / total), left = Math.max(0, goal - n);
+  return { a, end: new Date(y + 1, mo - 1, d - 1), n, due, diff: n - due, left, share: gone / total, need: left / (total - gone) * 7, pace: gone >= 14 ? n / gone * 7 : null, guess: gone >= 14 ? Math.round(n / gone * total) : null };
+}
 function streak(goal) { const ws = weeks(104).reverse(); let n = 0; ws.every((w, i) => { const ok = w.ws.length >= goal; if (ok) n++; return ok || i === 0; }); return n; }

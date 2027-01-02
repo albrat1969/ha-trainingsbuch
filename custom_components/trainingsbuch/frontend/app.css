@@ -20,6 +20,7 @@ small{font-size:14px;color:var(--mute)}
 #top{flex:none;background:var(--red);color:#fff;padding:6px max(16px,calc(50vw - 404px));display:flex;align-items:center;gap:8px;min-height:56px}
 #top b{font-size:22px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #top button{display:flex;align-items:center;gap:6px;font-weight:600;padding:0 10px}
+#top b:has(+#count){flex:none;font-variant-numeric:tabular-nums}#count{flex:1;font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:2px solid #fff8;padding-left:8px}#count small{color:#fff}@media(max-width:345px){#count small{display:none}}
 #top .fin{background:#fff;color:#161616}
 #top :focus-visible{outline-color:#fff}
 main{flex:1;overflow-y:auto;outline:0;overscroll-behavior:contain}
@@ -101,6 +102,8 @@ details{margin-top:14px}summary{cursor:pointer;font-weight:600;min-height:44px;d
 .cols{display:flex;align-items:flex-end;gap:4px;height:170px;border-bottom:2px solid var(--ink)}
 .cols div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-size:13px;font-weight:600}
 .cols i{display:block;background:var(--red);min-height:0}.cx{display:flex;gap:4px;text-align:center}.cx small{flex:1;font-size:13px;white-space:nowrap}
+.yr{position:relative;height:18px;background:var(--soft);margin-top:18px}.yr i{display:block;height:100%;background:var(--red)}.yr u{position:absolute;top:-5px;bottom:-5px;width:4px;margin-left:-2px;background:var(--ink);box-shadow:0 0 0 2px var(--bg)}
+.yl{position:relative;height:28px;margin-top:5px}.yl small{position:absolute}
 .hb{display:grid;grid-template-columns:104px minmax(0,1fr) 34px;gap:8px;align-items:center;min-height:30px}.hb i{display:block;height:18px;background:var(--red)}.hb b{text-align:right}
 .ln{display:block;width:100%;max-width:560px;stroke:none}.ln text{font:500 13px Saira,sans-serif;fill:var(--mute)}.ln path{fill:none;stroke:var(--red);stroke-width:3}.ln line{stroke:var(--line);stroke-width:1}.ln circle{fill:var(--red)}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}.cal small{padding:4px 0}

@@ -14,6 +14,7 @@ from homeassistant.components import websocket_api
 from homeassistant.components.http import KEY_HASS_USER, HomeAssistantView
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, MAX_EXPORT, TABLES
 from .images import GymDayView, ServeView, UploadView
@@ -103,6 +104,7 @@ def ws_subscribe(
         vol.Required("type"): "trainingsbuch/write",
         vol.Required("table"): vol.In(TABLES),
         vol.Required("items"): dict,
+        vol.Optional("now"): vol.Coerce(float),
     }
 )
 @callback
@@ -110,7 +112,11 @@ def ws_write(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Eigene Datensätze speichern oder löschen."""
-    _log(hass).async_write(
+    log = _log(hass)
+    if "now" in msg:
+        # Das Pausenende steht in Handyzeit; die Uhren können voneinander abweichen
+        log.skew[connection.user.id] = dt_util.utcnow().timestamp() - msg["now"] / 1000
+    log.async_write(
         connection.user.id, msg["table"], msg["items"], connection.user.is_admin
     )
     connection.send_result(msg["id"])

@@ -7,6 +7,7 @@ Trainingstagebuch fürs Fitnessstudio und für zuhause, als eigene Seite in der 
 - Sätze mit Gewicht, Wiederholungen, Zeit oder Strecke abhaken, dazu Aufwärmsätze, Dropsätze und Supersätze
 - Werte vom letzten Mal in jedem Satz und ein Vorschlag, wann mehr Gewicht dran ist
 - Pausentimer, auf Wunsch mit Benachrichtigung am Handy
+- Jahresziel auf der Startseite: Trainings seit 6. Oktober, Soll bis heute und nötiges Tempo
 - Scheibenrechner, Verlauf mit Kalender, Rekorde, Statistik und Körpermaße
 - Import aus Gym Day: Trainings, eigene Pläne, Übungen samt Fotos und Notizen aus der ZIP-Sicherung, oder Trainings aus dem CSV-Export
 - Sicherung als Datei und Export als CSV

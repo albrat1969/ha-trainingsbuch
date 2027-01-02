@@ -27,6 +27,8 @@ class Log:
         self.users: dict[str, Profile] = {}
         # Selbst angelegte Übungen gelten für alle; „by“ nennt den Ersteller
         self.custom: dict[str, dict[str, Any]] = {}
+        # Sekunden, die die Uhr des Handys gegenüber Home Assistant nachgeht
+        self.skew: dict[str, float] = {}
         self._store: Store[dict[str, Any]] = Store(hass, 1, DOMAIN, private=True)
         self._listeners: list[Listener] = []
 
