@@ -11,7 +11,7 @@ const ICON = {
   x: '<path d="m5 5 14 14M19 5 5 19"/>', back: '<path d="M15 4 7 12l8 8"/>', more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/>', ok: '<path d="m4 12 6 6L20 6"/>', star: '<path d="m12 3 2.8 6 6.2.7-4.600 4.300 1.300 6.500L12 17.300 6.300 20.500l1.300-6.500L3 9.700 9.200 9z"/>', plus: '<path d="M12 4v16M4 12h16"/>', menu: '<path d="M3 6h18M3 12h18M3 18h18"/>', down: '<path d="m5 9 7 7 7-7"/>', trash: '<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15"/>',
 };
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
-const cfg = () => ({ rest: 90, goal: 3, sound: true, bar: 20, pos: 0, fav: {}, notify: '', ...S.settings.main });
+const cfg = () => ({ rest: 90, goal: 3, sound: true, bar: 20, year: 60, from: '10-06', pos: 0, fav: {}, notify: '', ...S.settings.main });
 const setCfg = o => store.put('settings', 'main', { ...cfg(), ...o });
 const info = id => BY[id] || S.custom[id] && { id, own: true, l: 1, s: [], g: '', ...S.custom[id] } || { id, n: 'Gelöschte Übung', q: 'ot', m: [], s: [], t: 'w', g: '' };
 const all = () => [...Object.keys(S.custom).filter(k => !S.custom[k].del).map(info), ...EX];
@@ -43,7 +43,7 @@ function paint() {
   if (host?.hass) document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   if (live && !act()) live = false;
   const menu = narrow || host?.hass?.dockedSidebar === 'always_hidden' ? `<button data-a="menu" aria-label="Menü">${ic('menu')}</button>` : '';
-  $('#top').innerHTML = live ? `<button data-a="leave" aria-label="Training minimieren">${ic('down')}</button><b id="clock"></b><button class="fin" data-a="finish">${act().edit ? 'Speichern' : 'Beenden'}</button>`
+  $('#top').innerHTML = live ? `<button data-a="leave" aria-label="Training minimieren">${ic('down')}</button><b id="clock"></b>${act().edit ? '' : doneCount()}<button class="fin" data-a="finish">${act().edit ? 'Speichern' : 'Beenden'}</button>`
     : `${menu}<b>${tab === 'home' ? 'Trainingsbuch' : TABS.find(t => t[0] === tab)[1]}</b><button data-a="settings" aria-label="Einstellungen">${ic('gear')}</button>`;
   $('#nav').hidden = live;
   $('#nav').innerHTML = TABS.map(([k, n]) => `<button data-a="tab" data-v="${k}"${k === tab ? ' aria-current="page"' : ''}>${ic(k)}${n}</button>`).join('');
@@ -83,6 +83,17 @@ function ask(text, yes, no = 'Abbrechen') {
 
 // ---------- Startseite ----------
 function dayList(items) { return `<ul class="list">${items.map(i => { const x = info(i.ex); return `<li><button class="row" data-a="ex" data-id="${esc(i.ex)}">${thumb(x)}<span><strong>${esc(x.n)}</strong><small>${esc(goal(i, x))}${i.ss ? ' · Supersatz ' + esc(i.ss) : ''}</small></span></button></li>`; }).join('')}</ul>`; }
+function yearBox() {
+  const c = cfg(); if (!c.year) return '';
+  const g = yearGoal(c.year, c.from), day = d => dt(d, { day: 'numeric', month: 'long' }), many = n => `${n} ${n === 1 ? 'Training' : 'Trainings'}`, per = x => nf(x, 1);
+  const state = !g.left ? 'Jahresziel geschafft!' : !g.diff ? 'Du liegst genau im Plan.' : `Du liegst ${many(Math.abs(g.diff))} ${g.diff > 0 ? 'vor dem' : 'hinter dem'} Plan.`;
+  const rest = g.left ? `Noch ${many(g.left)} bis ${day(g.end)}${g.end - Date.now() > 7 * DAY ? `, das sind ${per(g.need)} pro Woche` : ''}.${g.pace === null ? '' : ` Bisher schaffst du ${per(g.pace)} pro Woche. So kommst du auf etwa ${many(g.guess)} im Jahr.`}` : `Das Trainingsjahr läuft noch bis ${day(g.end)}.`;
+  return `<div class="hd"><h2>Jahresziel</h2><small>seit ${dt(g.a, { day: 'numeric', month: 'long', year: 'numeric' })}</small></div>
+  <div class="kpi"><div><b>${g.n}</b><small>von ${many(c.year)}</small></div><div><b>${g.due}</b><small>Soll bis heute</small></div><div><b>${g.diff > 0 ? '+' : g.diff < 0 ? '−' : ''}${Math.abs(g.diff)}</b><small>${g.diff < 0 ? 'Rückstand' : 'Vorsprung'}</small></div></div>
+  <div class="yr" role="img" aria-label="${g.n} von ${c.year} Trainings, Soll bis heute ${g.due}"><i style="width:${Math.min(100, g.n / c.year * 100)}%"></i><u style="left:${g.share * 100}%"></u></div>
+  <div class="yl"><small style="${g.share > .5 ? `right:${100 - g.share * 100}%` : `left:${g.share * 100}%`}">Soll heute</small></div>
+  <p><strong>${state}</strong> ${rest}</p>`;
+}
 function viewHome() {
   const p = plan(), d = nextDay(), day = p?.days[d], c = cfg(), m = monday();
   const ws = weeks(1)[0].ws, n = streak(c.goal), days = new Set(ws.map(w => ymd(w.start)));
@@ -94,6 +105,7 @@ function viewHome() {
   <div class="hd" style="margin-top:0"><h2>Diese Woche</h2><small>${ws.length} von ${c.goal}${n > 1 ? ` · ${n} Wochen in Folge` : ''}</small></div>
   <div class="week">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((t, i) => { const x = new Date(m); x.setDate(x.getDate() + i); return `<div class="${days.has(ymd(x)) ? 'on' : ''}${ymd(x) === ymd() ? ' now' : ''}"><small>${t}</small>${x.getDate()}</div>`; }).join('')}</div>
   <div class="two" style="margin-top:16px"><button class="btn" data-a="empty">Freies Training</button><button class="btn" data-a="${day ? 'late' : 'newplan'}">${day ? 'Training nachtragen' : 'Eigener Plan'}</button></div>
+  ${yearBox()}
   ${day ? `<h2>Das ist dran</h2>${dayList(day.items)}` : ''}
   ${!Object.keys(S.workouts).length && store.mode !== 'ha' ? `<h2>Nur ausprobieren?</h2><p>Beispieldaten füllen Verlauf und Statistik mit zwölf erfundenen Trainingswochen. Du kannst sie in den Einstellungen wieder entfernen.</p><button class="btn" style="margin-top:10px" data-a="demo">Beispieldaten laden</button>` : ''}
   ${Object.keys(S.workouts).some(k => k.startsWith('demo')) ? '<p style="margin-top:20px"><small>Verlauf enthält Beispieldaten.</small></p>' : ''}</div>`;
@@ -226,6 +238,11 @@ async function begin(name, items, from = {}) {
 const save = () => { store.put('active', 'main', act()); };
 // Die Pause sofort melden: Wird das Handy gleich gesperrt, käme sie sonst nie bei Home Assistant an
 const saveNow = () => { save(); store.flush(); };
+// Eine Übung ist gemacht, sobald alle Sätze außer den Aufwärmsätzen abgehakt sind
+function doneCount() {
+  const it = act().items, n = it.filter(i => { const m = i.sets.filter(s => s.k !== 'w'); return m.length && m.every(s => s.ok); }).length;
+  return it.length ? `<span id="count">${n} von ${it.length} <small>${it.length === 1 ? 'Übung' : 'Übungen'}</small></span>` : '';
+}
 function viewLive() {
   const a = act();
   return `<div class="in">${a.edit ? `<p class="info">Du bearbeitest das Training vom ${dt(a.start)}.</p>` : ''}${a.items.map((i, k) => {
@@ -327,7 +344,7 @@ function openBody(id) { const b = S.body[id] || { date: ymd() }; sheet('Körperm
 function settings() {
   if (host?.hass) host.hass.callWS({ type: 'trainingsbuch/phones' }).then(p => { ui.phones = p; if (stack.at(-1)?.id === 'settings' && !typing()) drawSheet(); }).catch(fail);
   sheet('Einstellungen', () => { const c = cfg(), ph = ui.phones || [], demo = Object.keys(S.workouts).some(k => k.startsWith('demo'));
-    return `<div class="two"><label>Trainings pro Woche<input id="o-goal" data-c="cfg" data-f="goal" inputmode="numeric" value="${c.goal}"></label><label>Pause in Sekunden<input id="o-rest" data-c="cfg" data-f="rest" inputmode="numeric" value="${c.rest}"></label><label>Gewicht der Stange in kg<input id="o-bar" data-c="cfg" data-f="bar" inputmode="decimal" value="${nf(c.bar)}"></label></div><label class="sw">Ton und Vibration am Pausenende<input id="o-sound" type="checkbox" data-c="cfg" data-f="sound"${c.sound ? ' checked' : ''}></label>
+    return `<div class="two"><label>Trainings pro Woche<input id="o-goal" data-c="cfg" data-f="goal" inputmode="numeric" value="${c.goal}"></label><label>Trainings pro Jahr<input id="o-year" data-c="year" inputmode="numeric" value="${c.year}"></label><label>Pause in Sekunden<input id="o-rest" data-c="cfg" data-f="rest" inputmode="numeric" value="${c.rest}"></label><label>Gewicht der Stange in kg<input id="o-bar" data-c="cfg" data-f="bar" inputmode="decimal" value="${nf(c.bar)}"></label></div><p><small>Das Trainingsjahr beginnt am 6. Oktober. Mit 0 Trainings pro Jahr blendest du das Jahresziel aus.</small></p><label class="sw">Ton und Vibration am Pausenende<input id="o-sound" type="checkbox" data-c="cfg" data-f="sound"${c.sound ? ' checked' : ''}></label>
     ${host?.hass ? `<label>Handy am Pausenende benachrichtigen<select id="o-notify" data-c="cfg" data-f="notify"><option value="">Nicht benachrichtigen</option>${ph.map(p => `<option value="${esc(p.service)}"${c.notify === p.service ? ' selected' : ''}>${esc(p.name)}${p.own ? '' : ' (anderer Benutzer)'}</option>`).join('')}</select></label><p><small>So merkst du das Pausenende auch bei ausgeschaltetem Bildschirm. Zur Auswahl stehen Handys, auf denen du in der Home-Assistant-App angemeldet bist.</small></p><label class="sw">Sensoren in Home Assistant anlegen<input id="o-sensors" type="checkbox" data-c="cfg" data-f="sensors"${c.sensors ? ' checked' : ''}></label><p><small>Zum Beispiel „Letztes Training“ und „Training läuft“, etwa für Automationen. Achtung: Sensoren können alle Benutzer von Home Assistant sehen. Dein Trainingsbuch selbst siehst nur du.</small></p>` : '<p><small>In Home Assistant kommt hier die Benachrichtigung am Handy dazu, damit du das Pausenende auch bei ausgeschaltetem Bildschirm merkst.</small></p>'}
     <h2>Daten</h2><p>${store.mode !== 'local' && Object.keys(store.pending).length ? 'Einige Änderungen sind noch nicht übertragen. ' : ''}${{ ha: 'Alles liegt in deinem Home Assistant.', db: 'Alles liegt privat in diesem Test-Artefakt.', local: 'Alles liegt nur in diesem Browser.' }[store.mode]}</p><div class="two" style="margin-top:12px"><button class="btn" data-a="export" data-v="json">Sicherung</button><button class="btn" data-a="export" data-v="csv">CSV-Tabelle</button><button class="btn" data-a="import">Sicherung einlesen</button><button class="btn" data-a="gymday">Aus Gym Day holen</button>${demo ? '<button class="btn bad" data-a="undemo">Beispieldaten entfernen</button>' : store.mode === 'ha' ? '' : '<button class="btn" data-a="demo">Beispieldaten laden</button>'}</div><input id="file" type="file" accept=".json,application/json" data-c="file" hidden>
     <h2>Quellen</h2><p><small>${EX.length.toLocaleString('de-AT')} Übungen. Bilder und englische Schritte aus free-exercise-db (gemeinfrei). Schrift Saira (SIL Open Font License).</small></p>`; });
@@ -457,6 +474,7 @@ document.addEventListener('change', e => {
   if (d.c === 'inote') paint();
   else if (d.c === 'xnote') { store.put('settings', 'notes', { ...S.settings.notes, [d.id]: t.value.trim() }); if (live) paint(); }
   else if (d.c === 'irest') { act().items[+d.k].rest = Math.round(num(t.value) ?? cfg().rest); save(); }
+  else if (d.c === 'year') { setCfg({ year: Math.min(999, Math.round(num(t.value) ?? 60)) }); paint(); }
   else if (d.c === 'iss') { if (t.value) act().items[+d.k].ss = t.value; else delete act().items[+d.k].ss; save(); paint(); }
   else if (d.c === 'pbar') { setCfg({ bar: num(t.value) ?? 20 }); $('#pout').innerHTML = plateOut(); }
   else if (d.c === 'cfg') { setCfg({ [d.f]: t.type === 'checkbox' ? t.checked : d.f === 'notify' ? t.value : d.f === 'goal' ? Math.min(14, Math.max(1, Math.round(num(t.value) || 3))) : num(t.value) ?? { rest: 90, bar: 20 }[d.f] }); paint(); }
