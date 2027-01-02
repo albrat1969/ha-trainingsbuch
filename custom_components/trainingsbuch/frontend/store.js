@@ -1,6 +1,6 @@
 // Speicher: hält alles sofort lokal und gleicht im Hintergrund ab.
 // In Home Assistant über die Integration, im Test-Artefakt über dessen Datenbank, sonst nur in diesem Browser.
-const TABLES = ['plans', 'workouts', 'body', 'custom', 'settings', 'active'];
+const TABLES = ['plans', 'workouts', 'body', 'custom', 'settings', 'active', 'watch'];
 const S = Object.fromEntries(TABLES.map(t => [t, {}]));
 const host = (() => { try { return window.frameElement?.host; } catch { return null; } })();
 const store = {
@@ -81,6 +81,7 @@ const store = {
         if (m.full) this.receiveAll(m.full);
         else if (this.receive(m.table, m.items)) { this.cache(); this.onchange(); }
       }, { type: 'trainingsbuch/subscribe' }).catch(e => { this.error = e?.message || 'Keine Verbindung zum Trainingsbuch'; this.onchange(); });
+      host.hass.connection.subscribeMessage(m => { this.watch = m; this.onwatch?.(); }, { type: 'trainingsbuch/watch' }).catch(e => console.warn('Trainingsbuch: Uhr', e));
       return;
     }
     this.load();

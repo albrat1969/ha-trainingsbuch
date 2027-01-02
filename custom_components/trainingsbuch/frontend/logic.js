@@ -19,6 +19,14 @@ const work = i => i.sets.filter(s => s.ok && s.k !== 'w');
 const volume = w => w.items.reduce((a, i) => a + work(i).reduce((b, s) => b + (s.kg || 0) * (s.reps || 0), 0), 0);
 const setCount = w => w.items.reduce((a, i) => a + work(i).length, 0);
 const sorted = () => Object.entries(S.workouts).map(([id, w]) => ({ id, ...w })).sort((a, b) => b.start - a.start);
+// Trainings von der Uhr: Sportarten nach der Liste von Zepp2Hass
+const SPORT = { 1: 'Laufen', 2: 'Laufband', 3: 'Gehen', 4: 'Radfahren', 5: 'Freies Training', 6: 'Schwimmen', 7: 'Freiwasserschwimmen', 8: 'Radfahren drinnen', 9: 'Crosstrainer', 10: 'Bergsteigen', 11: 'Geländelauf', 12: 'Skifahren', 15: 'Wandern', 17: 'Tennis', 18: 'Fußball', 21: 'Seilspringen', 23: 'Rudergerät', 24: 'Fitness drinnen', 40: 'Gehen drinnen', 42: 'Snowboarden', 43: 'Alpinski', 46: 'Langlaufen', 47: 'Mountainbiken', 49: 'HIIT', 50: 'Rumpftraining', 51: 'Ausdauer gemischt', 52: 'Krafttraining', 53: 'Dehnen', 55: 'Beweglichkeit', 57: 'Step-Training', 58: 'Stepper', 59: 'Turnen', 60: 'Yoga', 61: 'Pilates', 70: 'Klettern', 76: 'Tanzen', 77: 'Zumba', 81: 'Squash', 83: 'Golf', 85: 'Basketball', 88: 'Volleyball', 89: 'Tischtennis', 92: 'Badminton', 97: 'Boxen', 103: 'Kampfsport', 108: 'Treppensteigen', 109: 'Fitness', 130: 'Cross-Training', 141: 'Rudern', 143: 'Spinning', 178: 'Schneeschuhwandern', 184: 'Bouldern', 191: 'Fußball', 194: 'Klettern drinnen', 195: 'Skibergsteigen' };
+const sport = w => SPORT[w.sport] || 'Training';
+const mins = w => Math.max(1, Math.round((w.end - w.start) / 6e4));
+// Gehört eine Aufzeichnung zu einem eingetragenen Training, erscheint sie nur dort
+const covers = (w, r) => w.day ? ymd(w.start) === ymd(r.start) && [5, 24, 52, 109].includes(r.sport) : Math.min(w.end, r.end) - Math.max(w.start, r.start) > Math.min(w.end - w.start, r.end - r.start) / 2;
+const recorded = w => Object.values(S.watch).filter(r => covers(w, r)).sort((a, b) => a.start - b.start);
+const watchOnly = () => { const ws = Object.values(S.workouts); return Object.entries(S.watch).filter(([, r]) => !r.hide && !ws.some(w => covers(w, r))).map(([id, r]) => ({ id, ...r })).sort((a, b) => b.start - a.start); };
 const setText = (t, s) => t === 'c' ? [s.min && nf(s.min) + ' min', s.km && nf(s.km) + ' km'].filter(Boolean).join(', ')
   : t === 't' ? nf(s.sec || 0) + ' s' : t === 'h' ? `${nf(s.kg || 0)} kg, ${nf(s.sec || 0)} s`
   : s.kg ? `${nf(s.kg)}×${s.reps || 0}` : `${s.reps || 0} Wdh.`;

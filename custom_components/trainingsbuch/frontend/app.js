@@ -81,6 +81,24 @@ function ask(text, yes, no = 'Abbrechen') {
   });
 }
 
+// ---------- Smartwatch ----------
+const hm = m => `${m / 60 | 0}:${pad(Math.round(m % 60))}`;
+const WATCH = [['hr', 'Puls'], ['steps', 'Schritte', v => nf(v, 0)], ['sleep', 'Stunden Schlaf', hm], ['rest_hr', 'Ruhepuls'], ['kcal', 'kcal'], ['battery', '% Akku'], ['stress', 'Stress'], ['recovery', 'Std. Erholung'], ['load', 'Trainingslast']];
+const vRow = r => `<li><button class="row" data-a="watched" data-id="${esc(r.id)}"><span><strong>${sport(r)}</strong><small>${dt(r.start, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })} · ${mins(r)} min · von der Uhr</small></span></button></li>`;
+function watchBox() {
+  if (!host?.hass) return '';
+  const head = t => `<div class="hd"><h2>Deine Uhr</h2>${t ? `<small>${t}</small>` : ''}</div>`, m = store.watch;
+  if (!cfg().watch) return ui.watches?.length ? `${head()}<button class="btn" style="width:100%" data-a="settings">Smartwatch auswählen</button>` : '';
+  if (!m) return head();
+  if (m.missing) return `${head()}<p>Die gewählte Uhr gibt es in Home Assistant nicht mehr. Wähl sie in den Einstellungen neu aus.</p>`;
+  const v = m.values || {}, on = WATCH.filter(([k]) => v[k]), last = watchOnly()[0], at = m.at && new Date(m.at);
+  return `${head(at && `Stand ${ymd(at) === ymd() ? '' : dt(at, { day: 'numeric', month: 'short' }) + ', '}${at.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })}`)}${on.length ? `<div class="kpi">${on.map(([k, t, f]) => `<div><b>${(f || (x => nf(x, 0)))(v[k])}</b><small>${t}</small></div>`).join('')}</div>` : '<p>Seit dem letzten Start von Home Assistant hat die Uhr noch nichts gesendet.</p>'}${last ? `<ul class="list" style="margin-top:14px">${vRow(last)}</ul>` : ''}`;
+}
+function openWatched(id) {
+  sheet(() => S.watch[id] ? sport(S.watch[id]) : '', () => { const r = S.watch[id]; if (!r) return ''; return `<p>${dt(r.start, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${new Date(r.start).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })} Uhr</p><div class="kpi" style="margin-top:14px"><div><b>${mmss((r.end - r.start) / 1000)}</b><small>Dauer</small></div></div><p style="margin-top:14px"><small>Von der Uhr übertragen. Zählt nicht zum Wochenziel, weil keine Sätze eingetragen sind.</small></p><button class="btn bad" style="margin-top:20px" data-a="hidewatched" data-id="${esc(id)}">Ausblenden</button>`; });
+}
+const loadWatches = () => host.hass.callWS({ type: 'trainingsbuch/watches' }).then(w => { ui.watches = w; });
+
 // ---------- Startseite ----------
 function dayList(items) { return `<ul class="list">${items.map(i => { const x = info(i.ex); return `<li><button class="row" data-a="ex" data-id="${esc(i.ex)}">${thumb(x)}<span><strong>${esc(x.n)}</strong><small>${esc(goal(i, x))}${i.ss ? ' · Supersatz ' + esc(i.ss) : ''}</small></span></button></li>`; }).join('')}</ul>`; }
 function viewHome() {
@@ -94,6 +112,7 @@ function viewHome() {
   <div class="hd" style="margin-top:0"><h2>Diese Woche</h2><small>${ws.length} von ${c.goal}${n > 1 ? ` · ${n} Wochen in Folge` : ''}</small></div>
   <div class="week">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((t, i) => { const x = new Date(m); x.setDate(x.getDate() + i); return `<div class="${days.has(ymd(x)) ? 'on' : ''}${ymd(x) === ymd() ? ' now' : ''}"><small>${t}</small>${x.getDate()}</div>`; }).join('')}</div>
   <div class="two" style="margin-top:16px"><button class="btn" data-a="empty">Freies Training</button><button class="btn" data-a="${day ? 'late' : 'newplan'}">${day ? 'Training nachtragen' : 'Eigener Plan'}</button></div>
+  <div id="watch">${watchBox()}</div>
   ${day ? `<h2>Das ist dran</h2>${dayList(day.items)}` : ''}
   ${!Object.keys(S.workouts).length && store.mode !== 'ha' ? `<h2>Nur ausprobieren?</h2><p>Beispieldaten füllen Verlauf und Statistik mit zwölf erfundenen Trainingswochen. Du kannst sie in den Einstellungen wieder entfernen.</p><button class="btn" style="margin-top:10px" data-a="demo">Beispieldaten laden</button>` : ''}
   ${Object.keys(S.workouts).some(k => k.startsWith('demo')) ? '<p style="margin-top:20px"><small>Verlauf enthält Beispieldaten.</small></p>' : ''}</div>`;
@@ -289,12 +308,13 @@ const wRow = w => `<li><button class="row" data-a="workout" data-id="${esc(w.id)
 function viewHist() {
   const m = ui.month || (ui.month = ymd().slice(0, 7)), [y, mo] = m.split('-').map(Number), first = new Date(y, mo - 1, 1), n = new Date(y, mo, 0).getDate(), by = {};
   const list = sorted().filter(w => ymd(w.start).startsWith(m)); for (const w of list) (by[ymd(w.start)] ??= []).push(w.id);
+  const seen = watchOnly().filter(r => ymd(r.start).startsWith(m)), byw = {}; for (const r of seen) byw[ymd(r.start)] ??= r.id;
   return `<div class="in"><div class="hd" style="margin-top:0"><button data-a="month" data-v="-1" aria-label="Voriger Monat">${ic('back')}</button><h2>${first.toLocaleDateString('de-AT', { month: 'long', year: 'numeric' })}</h2><button data-a="month" data-v="1" aria-label="Nächster Monat"><svg class="ic" viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></svg></button></div>
-  <div class="cal">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(d => `<small>${d}</small>`).join('')}${'<i></i>'.repeat((first.getDay() + 6) % 7)}${Array.from({ length: n }, (_, i) => { const d = `${m}-${pad(i + 1)}`, now = d === ymd() ? ' now' : ''; return by[d] ? `<button class="on${now}" data-a="workout" data-id="${esc(by[d][0])}" aria-label="Training am ${i + 1}.">${i + 1}</button>` : `<span class="${now}">${i + 1}</span>`; }).join('')}</div>
-  <h2>${list.length} ${list.length === 1 ? 'Training' : 'Trainings'}</h2>${list.length ? `<ul class="list">${list.map(wRow).join('')}</ul>` : '<p class="empty" style="padding-inline:0">In diesem Monat ist nichts eingetragen.</p>'}<button class="btn" style="margin-top:16px" data-a="late">${ic('plus')}Training nachtragen</button></div>`;
+  <div class="cal">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(d => `<small>${d}</small>`).join('')}${'<i></i>'.repeat((first.getDay() + 6) % 7)}${Array.from({ length: n }, (_, i) => { const d = `${m}-${pad(i + 1)}`, now = d === ymd() ? ' now' : ''; return by[d] ? `<button class="on${now}" data-a="workout" data-id="${esc(by[d][0])}" aria-label="Training am ${i + 1}.">${i + 1}</button>` : byw[d] ? `<button class="seen${now}" data-a="watched" data-id="${esc(byw[d])}" aria-label="Aufzeichnung der Uhr am ${i + 1}.">${i + 1}</button>` : `<span class="${now}">${i + 1}</span>`; }).join('')}</div>
+  <h2>${list.length} ${list.length === 1 ? 'Training' : 'Trainings'}</h2>${list.length ? `<ul class="list">${list.map(wRow).join('')}</ul>` : '<p class="empty" style="padding-inline:0">In diesem Monat ist nichts eingetragen.</p>'}${seen.length ? `<h2>Nur auf der Uhr</h2><ul class="list">${seen.map(vRow).join('')}</ul>` : ''}<button class="btn" style="margin-top:16px" data-a="late">${ic('plus')}Training nachtragen</button></div>`;
 }
 function openWorkout(id) {
-  sheet(() => S.workouts[id]?.name || '', () => { const w = S.workouts[id]; if (!w) return ''; return `<p>${dt(w.start, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}${w.day ? '' : `, ${new Date(w.start).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })} Uhr`}</p><div class="kpi" style="margin-top:14px"><div><b>${w.end > w.start ? mmss((w.end - w.start) / 1000) : '–'}</b><small>Dauer</small></div><div><b>${setCount(w)}</b><small>Sätze</small></div><div><b>${nf(volume(w), 0)}</b><small>kg bewegt</small></div></div>${w.note ? `<p class="note">${esc(w.note)}</p>` : ''}<h2>Übungen</h2><ul class="list">${w.items.map(i => { const x = info(i.ex); return `<li><button class="row" data-a="ex" data-id="${esc(i.ex)}">${thumb(x)}<span><strong>${esc(x.n)}</strong><small>${i.sets.map(s => (s.k === 'n' ? '' : { w: 'A ', d: 'D ', f: 'V ' }[s.k]) + esc(setText(x.t, s))).join(' · ')}</small>${i.note ? `<small>${esc(i.note)}</small>` : ''}</span></button></li>`; }).join('')}</ul><div class="two" style="margin-top:20px"><button class="btn" data-a="again" data-id="${esc(id)}">Nochmal trainieren</button><button class="btn" data-a="editw" data-id="${esc(id)}">Bearbeiten</button><button class="btn" data-a="toplan" data-id="${esc(id)}">Als Plan speichern</button><button class="btn bad" data-a="delw" data-id="${esc(id)}">Löschen</button></div>`; });
+  sheet(() => S.workouts[id]?.name || '', () => { const w = S.workouts[id]; if (!w) return ''; return `<p>${dt(w.start, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}${w.day ? '' : `, ${new Date(w.start).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })} Uhr`}</p><div class="kpi" style="margin-top:14px"><div><b>${w.end > w.start ? mmss((w.end - w.start) / 1000) : '–'}</b><small>Dauer</small></div><div><b>${setCount(w)}</b><small>Sätze</small></div><div><b>${nf(volume(w), 0)}</b><small>kg bewegt</small></div></div>${recorded(w).map(r => `<p style="margin-top:12px">Auf der Uhr: ${sport(r)}, ${mins(r)} min</p>`).join('')}${w.note ? `<p class="note">${esc(w.note)}</p>` : ''}<h2>Übungen</h2><ul class="list">${w.items.map(i => { const x = info(i.ex); return `<li><button class="row" data-a="ex" data-id="${esc(i.ex)}">${thumb(x)}<span><strong>${esc(x.n)}</strong><small>${i.sets.map(s => (s.k === 'n' ? '' : { w: 'A ', d: 'D ', f: 'V ' }[s.k]) + esc(setText(x.t, s))).join(' · ')}</small>${i.note ? `<small>${esc(i.note)}</small>` : ''}</span></button></li>`; }).join('')}</ul><div class="two" style="margin-top:20px"><button class="btn" data-a="again" data-id="${esc(id)}">Nochmal trainieren</button><button class="btn" data-a="editw" data-id="${esc(id)}">Bearbeiten</button><button class="btn" data-a="toplan" data-id="${esc(id)}">Als Plan speichern</button><button class="btn bad" data-a="delw" data-id="${esc(id)}">Löschen</button></div>`; });
 }
 
 // ---------- Statistik ----------
@@ -320,10 +340,11 @@ function openBody(id) { const b = S.body[id] || { date: ymd() }; sheet('Körperm
 
 // ---------- Einstellungen, Sicherung ----------
 function settings() {
-  if (host?.hass) host.hass.callWS({ type: 'trainingsbuch/phones' }).then(p => { ui.phones = p; if (stack.at(-1)?.id === 'settings' && !typing()) drawSheet(); }).catch(fail);
+  if (host?.hass) Promise.all([host.hass.callWS({ type: 'trainingsbuch/phones' }), loadWatches()]).then(([p]) => { ui.phones = p; if (stack.at(-1)?.id === 'settings' && !typing()) drawSheet(); }).catch(fail);
   sheet('Einstellungen', () => { const c = cfg(), ph = ui.phones || [], demo = Object.keys(S.workouts).some(k => k.startsWith('demo'));
     return `<div class="two"><label>Trainings pro Woche<input id="o-goal" data-c="cfg" data-f="goal" inputmode="numeric" value="${c.goal}"></label><label>Pause in Sekunden<input id="o-rest" data-c="cfg" data-f="rest" inputmode="numeric" value="${c.rest}"></label><label>Gewicht der Stange in kg<input id="o-bar" data-c="cfg" data-f="bar" inputmode="decimal" value="${nf(c.bar)}"></label></div><label class="sw">Ton und Vibration am Pausenende<input id="o-sound" type="checkbox" data-c="cfg" data-f="sound"${c.sound ? ' checked' : ''}></label>
     ${host?.hass ? `<label>Handy am Pausenende benachrichtigen<select id="o-notify" data-c="cfg" data-f="notify"><option value="">Nicht benachrichtigen</option>${ph.map(p => `<option value="${esc(p.service)}"${c.notify === p.service ? ' selected' : ''}>${esc(p.name)}${p.own ? '' : ' (anderer Benutzer)'}</option>`).join('')}</select></label><p><small>So merkst du das Pausenende auch bei ausgeschaltetem Bildschirm. Zur Auswahl stehen Handys, auf denen du in der Home-Assistant-App angemeldet bist.</small></p><label class="sw">Sensoren in Home Assistant anlegen<input id="o-sensors" type="checkbox" data-c="cfg" data-f="sensors"${c.sensors ? ' checked' : ''}></label><p><small>Zum Beispiel „Letztes Training“ und „Training läuft“, etwa für Automationen. Achtung: Sensoren können alle Benutzer von Home Assistant sehen. Dein Trainingsbuch selbst siehst nur du.</small></p>` : '<p><small>In Home Assistant kommt hier die Benachrichtigung am Handy dazu, damit du das Pausenende auch bei ausgeschaltetem Bildschirm merkst.</small></p>'}
+    ${host?.hass ? `<h2>Smartwatch</h2>${ui.watches?.length || c.watch ? `<label>Uhr für Startseite und Verlauf<select id="o-watch" data-c="cfg" data-f="watch"><option value="">Keine</option>${(ui.watches || []).map(w => `<option value="${esc(w.id)}"${c.watch === w.id ? ' selected' : ''}>${esc(w.name)}${w.workouts ? '' : ' (Health Connect, ohne Trainings)'}</option>`).join('')}${c.watch && !ui.watches?.some(w => w.id === c.watch) ? '<option value="' + esc(c.watch) + '" selected>Nicht gefunden</option>' : ''}</select></label>` : ''}<p><small>Amazfit-Uhren kommen über die Integration Zepp2Hass herein, samt aufgezeichneten Trainings. Ohne sie gehen auch die Health-Connect-Sensoren der Home-Assistant-App, dann nur mit Werten wie Puls und Schritten.</small></p>` : ''}
     <h2>Daten</h2><p>${store.mode !== 'local' && Object.keys(store.pending).length ? 'Einige Änderungen sind noch nicht übertragen. ' : ''}${{ ha: 'Alles liegt in deinem Home Assistant.', db: 'Alles liegt privat in diesem Test-Artefakt.', local: 'Alles liegt nur in diesem Browser.' }[store.mode]}</p><div class="two" style="margin-top:12px"><button class="btn" data-a="export" data-v="json">Sicherung</button><button class="btn" data-a="export" data-v="csv">CSV-Tabelle</button><button class="btn" data-a="import">Sicherung einlesen</button><button class="btn" data-a="gymday">Aus Gym Day holen</button>${demo ? '<button class="btn bad" data-a="undemo">Beispieldaten entfernen</button>' : store.mode === 'ha' ? '' : '<button class="btn" data-a="demo">Beispieldaten laden</button>'}</div><input id="file" type="file" accept=".json,application/json" data-c="file" hidden>
     <h2>Quellen</h2><p><small>${EX.length.toLocaleString('de-AT')} Übungen. Bilder und englische Schritte aus free-exercise-db (gemeinfrei). Schrift Saira (SIL Open Font License).</small></p>`; });
   stack.at(-1).id = 'settings';
@@ -419,7 +440,7 @@ const A = {
   warm: d => { const i = act().items[+d.k], x = info(i.ex), n = i.sets.findIndex(s => s.k === 'n'), kg = i.sets[n]?.kg ?? ghost(i, x, lastItem(i.ex, act().start), Math.max(n, 0)).kg; const r = p => kg ? Math.max(x.q === 'bb' ? cfg().bar : 0, Math.round(kg * p / 2.5) * 2.5) : null; i.sets.unshift(...[[.4, 10], [.6, 6], [.8, 3]].map(([p, reps]) => ({ k: 'w', kg: r(p), ...(x.t === 'w' && { reps }) }))); save(); closeAll(); paint(); },
   restadd: d => { const r = act().rest; r.end = Math.max(Date.now(), r.end) + d.v * 1000; r.sec = Math.max(r.sec, (r.end - Date.now()) / 1000); save(); tick(); }, skip: () => { delete act().rest; save(); tick(); }, finish,
   discard: async () => { if (await ask(act().edit ? 'Änderungen verwerfen?' : 'Dieses Training wirklich verwerfen?', 'Verwerfen')) { store.put('active', 'main', null); go('home'); } },
-  month: d => { const [y, m] = ui.month.split('-').map(Number); ui.month = ymd(new Date(y, m - 1 + +d.v, 1)).slice(0, 7); paint(); }, workout: d => openWorkout(d.id), span: d => { ui.span = +d.v; paint(); },
+  month: d => { const [y, m] = ui.month.split('-').map(Number); ui.month = ymd(new Date(y, m - 1 + +d.v, 1)).slice(0, 7); paint(); }, workout: d => openWorkout(d.id), watched: d => openWatched(d.id), hidewatched: d => { store.put('watch', d.id, { ...S.watch[d.id], hide: true }); closeAll(); paint(); toast('Ausgeblendet'); }, span: d => { ui.span = +d.v; paint(); },
   again: d => { const w = S.workouts[d.id]; begin(w.name, w.items.map(i => ({ ex: i.ex, r: i.r, rest: i.rest, ss: i.ss, n: i.sets.filter(s => s.k !== 'w').length }))); },
   editw: async d => { if (act()) return toast('Beende zuerst das laufende Training.'); store.put('active', 'main', { ...clone(S.workouts[d.id]), edit: d.id }); live = true; closeAll(); paint(); },
   toplan: d => { const w = S.workouts[d.id], id = uid('p'); store.put('plans', id, { name: w.name, at: Date.now(), days: [{ name: w.name, items: w.items.map(i => ({ ex: i.ex, n: i.sets.filter(s => s.k !== 'w').length || 1, r: i.r || '', rest: i.rest ?? cfg().rest, ...(i.ss && { ss: i.ss }) })) }] }); closeAll(); ui.mine = true; go('plans'); openPlan(id); },
@@ -451,7 +472,7 @@ document.addEventListener('change', e => {
   else if (d.c === 'irest') { act().items[+d.k].rest = Math.round(num(t.value) ?? cfg().rest); save(); }
   else if (d.c === 'iss') { if (t.value) act().items[+d.k].ss = t.value; else delete act().items[+d.k].ss; save(); paint(); }
   else if (d.c === 'pbar') { setCfg({ bar: num(t.value) ?? 20 }); $('#pout').innerHTML = plateOut(); }
-  else if (d.c === 'cfg') { setCfg({ [d.f]: t.type === 'checkbox' ? t.checked : d.f === 'notify' ? t.value : d.f === 'goal' ? Math.min(14, Math.max(1, Math.round(num(t.value) || 3))) : num(t.value) ?? { rest: 90, bar: 20 }[d.f] }); paint(); }
+  else if (d.c === 'cfg') { setCfg({ [d.f]: t.type === 'checkbox' ? t.checked : d.f === 'notify' || d.f === 'watch' ? t.value : d.f === 'goal' ? Math.min(14, Math.max(1, Math.round(num(t.value) || 3))) : num(t.value) ?? { rest: 90, bar: 20 }[d.f] }); paint(); }
   else if (d.c === 'dayname') savePlan(d.id, p => { p.days[+d.d].name = t.value.trim() || `Tag ${+d.d + 1}`; }, true);
   else if (d.c === 'item') savePlan(d.id, p => { const i = p.days[+d.d].items[+d.k], v = t.value.trim(); if (d.f === 'n') i.n = Math.min(30, Math.max(1, Math.round(num(v) || 3))); else if (d.f === 'rest') i.rest = Math.round(num(v) ?? 90); else if (d.f === 'ss') { if (v) i.ss = v; else delete i.ss; } else { const x = info(i.ex).t; if (x === 'c') i.r = num(v) ? String(Math.round(num(v) * 60)) : ''; else { const m = v.replace(/\s|bis/g, x => x === 'bis' ? '-' : '').replace('–', '-').match(/^\d{1,4}(-\d{1,4})?$/); i.r = m ? m[0] : i.r; } } }, true);
   else if (d.c === 'pic' && t.files[0]) { const f = t.files[0]; t.value = ''; createImageBitmap(f, { imageOrientation: 'from-image' }).then(usePic).catch(() => toast('Dieses Bild kann ich nicht lesen.')); }
@@ -477,6 +498,9 @@ setInterval(tick, 500);
 // Fehlt ein Foto, erscheint das Symbol
 document.addEventListener('error', e => { if (e.target.matches?.('img.th')) e.target.outerHTML = `<span class="th">${ic('home')}</span>`; else if (e.target.matches?.('img.pic')) e.target.remove(); }, true);
 
+// Neue Werte der Uhr nur in ihrem Bereich zeichnen, damit beim Scrollen nichts springt
+const drawWatch = () => { const e = $('#watch'); if (e) e.innerHTML = watchBox(); };
+store.onwatch = drawWatch;
 let late = false;
 const typing = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
 store.onchange = () => { if (typing() || $('#ask').open) late = true; else redraw(); };
@@ -487,6 +511,6 @@ window.trainingsbuchHass = h => { if (h && EX.length && (h.themes?.darkMode !== 
   try {
     [EX, TPL, GUIDE] = await Promise.all(['exercises', 'plans', 'guides'].map(async f => { const r = await fetch(f + '.json'); if (!r.ok) throw new Error(f); return r.json(); }));
     for (const x of EX) BY[x.id] = x;
-    await store.start(); paint();
+    await store.start(); paint(); if (host?.hass) loadWatches().then(drawWatch).catch(e => console.warn('Trainingsbuch: Uhr', e));
   } catch (e) { console.error(e); $('#main').innerHTML = '<p class="empty">Die Übungen konnten nicht geladen werden. Bitte die Seite neu laden.</p>'; }
 })();

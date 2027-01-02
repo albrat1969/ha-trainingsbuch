@@ -57,6 +57,12 @@ class Log:
         main = self.profile(user_id)["settings"].get("main") or {}
         return main.get("sensors") is True
 
+    def watch_source(self, user_id: str) -> str | None:
+        """Gewählte Uhr oder gewähltes Handy mit Health Connect."""
+        main = self.profile(user_id)["settings"].get("main") or {}
+        source = main.get("watch")
+        return source if isinstance(source, str) and source else None
+
     @callback
     def async_listen(self, listener: Listener) -> CALLBACK_TYPE:
         """Bei jeder Änderung benachrichtigen."""

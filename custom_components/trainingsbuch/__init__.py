@@ -21,6 +21,7 @@ from . import calc, images, web
 from .const import DOMAIN, EVENT_FINISHED, PANEL_URL
 from .log import Log
 from .rest import RestTimer
+from .watch import WatchSync
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
@@ -57,6 +58,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: TrainingsbuchEntry) -> b
     entry.runtime_data = Runtime(log)
     timer = RestTimer(hass, log)
     entry.async_on_unload(timer.stop)
+    watch = WatchSync(hass, log)
+    entry.async_on_unload(watch.stop)
 
     @callback
     def changed(
@@ -64,8 +67,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: TrainingsbuchEntry) -> b
     ) -> None:
         if table == "active":
             timer.changed(user_id)
-        if table == "settings" and not log.shows_sensors(user_id):
-            _remove_device(hass, user_id)
+        if table == "settings":
+            watch.changed(user_id)
+            if not log.shows_sensors(user_id):
+                _remove_device(hass, user_id)
         if table == "custom":
             used = {rec.get("img") for rec in log.custom.values()}
             for old in before.values():
