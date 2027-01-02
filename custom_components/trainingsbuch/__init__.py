@@ -57,6 +57,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: TrainingsbuchEntry) -> b
     entry.runtime_data = Runtime(log)
     timer = RestTimer(hass, log)
     entry.async_on_unload(timer.stop)
+    for user_id in log.users:
+        # Nach einem Neustart laufende Pausen fortsetzen
+        timer.changed(user_id)
 
     @callback
     def changed(
