@@ -37,7 +37,9 @@ class RestTimer:
                 return
             running[1]()
             del self._running[user_id]
-        delay = end / 1000 - dt_util.utcnow().timestamp()
+        delay = (
+            end / 1000 + self.log.skew.get(user_id, 0) - dt_util.utcnow().timestamp()
+        )
         if not 0 < delay <= LONGEST:
             return
 
@@ -67,7 +69,9 @@ class RestTimer:
                     "tag": "trainingsbuch-pause",
                     "channel": "Trainingsbuch Pause",
                     "importance": "high",
-                    "ttl": 0,
+                    # Bei 0 verwirft Google die Nachricht, wenn das Handy gerade
+                    # nicht erreichbar ist
+                    "ttl": 30,
                     "priority": "high",
                     "timeout": 60,
                     "clickAction": "/trainingsbuch",

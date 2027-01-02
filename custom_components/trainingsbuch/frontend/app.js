@@ -224,6 +224,8 @@ async function begin(name, items, from = {}) {
   live = true; closeAll(); paint(); $('#main').scrollTop = 0; keepAwake();
 }
 const save = () => { store.put('active', 'main', act()); };
+// Die Pause sofort melden: Wird das Handy gleich gesperrt, käme sie sonst nie bei Home Assistant an
+const saveNow = () => { save(); store.flush(); };
 function viewLive() {
   const a = act();
   return `<div class="in">${a.edit ? `<p class="info">Du bearbeitest das Training vom ${dt(a.start)}.</p>` : ''}${a.items.map((i, k) => {
@@ -250,9 +252,12 @@ function openPlates(k) {
 function plateOut() { const p = plates(ui.kg, cfg().bar), c = {}; p.out.forEach(([w]) => c[w] = (c[w] || 0) + 1); return `<div class="hero" style="padding:14px 8px 4px">${barbell(ui.kg, nf(ui.kg) + ' kg')}</div><h2>Pro Seite</h2>${p.out.length ? `<ul class="list">${Object.entries(c).sort((a, b) => b[0] - a[0]).map(([w, n]) => `<li class="row"><span><strong>${n} × ${nf(w)} kg</strong></span></li>`).join('')}</ul>` : '<p>Nur die Stange.</p>'}${p.rest > .01 ? `<p style="margin-top:10px">${nf(p.rest * 2)} kg gehen sich mit üblichen Scheiben nicht aus.</p>` : ''}`; }
 function startRest(sec) { const a = act(); if (a.edit) return; if (sec > 0) a.rest = { end: Date.now() + sec * 1000, sec }; else delete a.rest; }
 async function keepAwake() { try { if (live && act() && !act().edit && document.visibilityState === 'visible') wake = await navigator.wakeLock?.request('screen'); } catch { /* nicht überall erlaubt */ } }
-function beep() {
+// Ton gibt es nur nach einem Antippen; nach dem Neuladen oder einer Unterbrechung daher bei jedem wieder freischalten
+function unlockAudio() { try { if (!act() || !cfg().sound) return; audio ??= new AudioContext(); if (audio.state !== 'running') audio.resume().catch(() => {}); } catch { /* ohne Ton */ } }
+async function beep() {
   if (!cfg().sound) return;
-  try { navigator.vibrate?.([200, 100, 200]); [0, .22, .44].forEach((t, n) => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = n < 2 ? 880 : 1320; g.gain.value = .25; o.connect(g).connect(audio.destination); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .14); }); } catch { /* ohne Ton */ }
+  try { navigator.vibrate?.([200, 100, 200]); } catch { /* ohne Vibration */ }
+  try { const t0 = Date.now(); audio ??= new AudioContext(); if (audio.state !== 'running') await audio.resume(); if (Date.now() - t0 > 3000) return; [0, .22, .44].forEach((t, n) => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = n < 2 ? 880 : 1320; g.gain.value = .25; o.connect(g).connect(audio.destination); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .14); }); } catch { /* ohne Ton */ }
 }
 let rung = 0;
 function tick() {
@@ -408,16 +413,18 @@ const A = {
     if (s.ok) { delete s.ok; save(); return paint(); }
     const g = ghost(i, x, lastItem(i.ex, a.start), j); for (const [f] of FIELDS[x.t]) s[f] ??= g[f] ?? null;
     if (FIELDS[x.t].every(([f]) => s[f] == null) || 'wr'.includes(x.t) && !s.reps) { paint(); toast('Trag zuerst die Wiederholungen ein.'); return $(`#s-${k}-${j}-reps`)?.focus(); }
-    s.ok = true; try { audio ??= new AudioContext(); audio.resume(); } catch { /* ohne Ton */ }
+    s.ok = true; unlockAudio();
     // Im Supersatz erst pausieren, wenn alle Übungen der Runde erledigt sind
-    const mates = i.ss ? a.items.filter(o => o.ss === i.ss) : [], round = i.sets.filter(o => o.ok).length, wait = mates.some(o => o !== i && o.sets.length >= round && o.sets.filter(q => q.ok).length < round);
+    // Aufwärmsätze zählen nicht zur Runde, sonst fällt die Pause aus, wenn nur eine Übung welche hat
+    const main = o => o.sets.filter(q => q.k !== 'w'), done = o => main(o).filter(q => q.ok).length, round = done(i);
+    const wait = i.ss && s.k !== 'w' && a.items.some(o => o !== i && o.ss === i.ss && main(o).length >= round && done(o) < round);
     if (a.items.some(o => o.sets.some(q => !q.ok)) && !wait) startRest(i.rest); else startRest(0);
-    save(); paint();
+    saveNow(); paint();
   },
   lup: d => { swap(act().items, +d.k, d.k - 1); save(); closeAll(); paint(); }, ldown: d => { swap(act().items, +d.k, +d.k + 1); save(); closeAll(); paint(); }, ldel: d => { act().items.splice(+d.k, 1); save(); closeAll(); paint(); },
   lswap: d => { stack = []; pick(([ex]) => { const i = act().items[+d.k]; if (info(i.ex).t !== info(ex).t) { i.r = ''; i.sets = i.sets.map(s => ({ k: s.k })); } i.ex = ex; save(); paint(); }, true); },
   warm: d => { const i = act().items[+d.k], x = info(i.ex), n = i.sets.findIndex(s => s.k === 'n'), kg = i.sets[n]?.kg ?? ghost(i, x, lastItem(i.ex, act().start), Math.max(n, 0)).kg; const r = p => kg ? Math.max(x.q === 'bb' ? cfg().bar : 0, Math.round(kg * p / 2.5) * 2.5) : null; i.sets.unshift(...[[.4, 10], [.6, 6], [.8, 3]].map(([p, reps]) => ({ k: 'w', kg: r(p), ...(x.t === 'w' && { reps }) }))); save(); closeAll(); paint(); },
-  restadd: d => { const r = act().rest; r.end = Math.max(Date.now(), r.end) + d.v * 1000; r.sec = Math.max(r.sec, (r.end - Date.now()) / 1000); save(); tick(); }, skip: () => { delete act().rest; save(); tick(); }, finish,
+  restadd: d => { const r = act().rest; r.end = Math.max(Date.now(), r.end) + d.v * 1000; r.sec = Math.max(r.sec, (r.end - Date.now()) / 1000); saveNow(); tick(); }, skip: () => { delete act().rest; saveNow(); tick(); }, finish,
   discard: async () => { if (await ask(act().edit ? 'Änderungen verwerfen?' : 'Dieses Training wirklich verwerfen?', 'Verwerfen')) { store.put('active', 'main', null); go('home'); } },
   month: d => { const [y, m] = ui.month.split('-').map(Number); ui.month = ymd(new Date(y, m - 1 + +d.v, 1)).slice(0, 7); paint(); }, workout: d => openWorkout(d.id), span: d => { ui.span = +d.v; paint(); },
   again: d => { const w = S.workouts[d.id]; begin(w.name, w.items.map(i => ({ ex: i.ex, r: i.r, rest: i.rest, ss: i.ss, n: i.sets.filter(s => s.k !== 'w').length }))); },
@@ -433,6 +440,7 @@ const A = {
 };
 function refilter() { if (stack.length) drawSheet(); else { const y = [...document.querySelectorAll('#main .chips')].map(c => c.scrollLeft); paint(); document.querySelectorAll('#main .chips').forEach((c, i) => c.scrollLeft = y[i]); } }
 const fail = e => { console.error(e); toast(e?.message || 'Das hat nicht geklappt.'); };
+document.addEventListener('pointerup', unlockAudio);
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) try { Promise.resolve(A[b.dataset.a](b.dataset)).catch(fail); } catch (x) { fail(x); } });
 
 // Eingaben: während des Tippens nur merken, nicht neu zeichnen
